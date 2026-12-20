@@ -1,0 +1,19 @@
+# Android / Gradle
+.gradle/
+local.properties
+**/build/
+*.iml
+.idea/
+
+# .NET
+**/bin/
+**/obj/
+*.user
+
+# Local scratch
+_work/
+_tools/
+*.log
+
+# Release binaries are published through GitHub Releases
+dist/
