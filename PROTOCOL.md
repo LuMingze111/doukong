@@ -1,4 +1,4 @@
-# 抖控蓝牙协议 v1（应用 1.5.2）
+# 抖控蓝牙协议 v1（应用 1.6.0）
 
 本文档描述 **Android 手机端（RFCOMM / SPP 服务端）** 与 **Windows 电脑端（RFCOMM / SPP 客户端）** 的连接方式、应用层协议（1.5 扩展含全局鼠标），以及 1.3 起的 OCR 自动定位机制。
 
@@ -66,6 +66,9 @@
 | `MINE` | 我的 | OCR 找左侧栏「我的」并点击；失败用 `MineX/Y` |
 | `WINDOW_FULLSCREEN` | 窗口全屏 | 点击视频工具栏倒数第二个图标「窗口全屏」；同一图标再点退出（不是最右侧“进入全屏”） |
 | `TOGGLE_PLAY` | 播放 / 暂停 | 向抖音窗口发送空格键（`keybd_event`） |
+| `TOGGLE_LIKE` | 点赞 / 取消点赞 | 向抖音窗口发送 Z 键（带扫描码）；每次执行切换喜欢状态 |
+| `TOGGLE_COMMENT` | 评论 / 关闭评论区 | 发送 X 键（带扫描码）；每次执行在打开评论区和关闭评论区之间切换 |
+| `TOGGLE_FAVORITE` | 收藏 / 取消收藏 | 发送 C 键（带扫描码）；每次执行切换收藏状态 |
 | `SET_SPEED <倍率>` | 倍速菜单选中的值 | 只接受 `0.75/1.0/1.25/1.5/1.75/2.0/3.0`；OCR 找底部倍速按钮→点击→OCR 找该倍率选项→点击；回 `OK SET_SPEED` |
 | `VOLUME_UP` / `VOLUME_DOWN` | 音量 + / 音量 − | 发送 Windows 媒体音量加/减键（`VK_VOLUME_UP 0xAF` / `VK_VOLUME_DOWN 0xAE`），调整电脑系统音量 |
 | `WINDOW_MINIMIZE` | 窗口控制 → 最小化 | `ShowWindow(SW_MINIMIZE)` |
@@ -78,7 +81,7 @@
 | `MOUSE_DOWN left` / `right`、`MOUSE_UP left` / `right` | 按住 / 松开（拖动） | 维护按键状态；断开或关闭窗口自动补 `UP` |
 | `MOUSE_STATUS` | 查询状态 | 1.5.1 起电脑端始终回 `OK MOUSE_STATUS` |
 
-兼容别名（电脑端解析，方便调试 / 旧调用）：`NEXT → SWIPE_UP`、`PREV → SWIPE_DOWN`、`HOME → FEATURED`、`PLAY → TOGGLE_PLAY`、`FULLSCREEN → WINDOW_FULLSCREEN`。
+兼容别名（电脑端解析，方便调试 / 旧调用）：`NEXT → SWIPE_UP`、`PREV → SWIPE_DOWN`、`HOME → FEATURED`、`PLAY → TOGGLE_PLAY`、`LIKE → TOGGLE_LIKE`、`COMMENT → TOGGLE_COMMENT`、`FAVORITE → TOGGLE_FAVORITE`、`FULLSCREEN → WINDOW_FULLSCREEN`。
 
 `SET_SPEED` 是唯一带参数的命令，参数与命令名用空格分隔，例如 `SET_SPEED 1.5`；非法值（如 2.5、缺少参数）会被电脑端判为未知/无效指令。
 
@@ -194,7 +197,7 @@ OCR 是确定性不强的小模型：偶发漏检（例如一个小标签没被�
 
 ## 可调设置
 
-`%LOCALAPPDATA%\DouyinBtRemote\settings.json`（1.5.2；不再有全局鼠标开关字段）：
+`%LOCALAPPDATA%\DouyinBtRemote\settings.json`（1.6.0；不再有全局鼠标开关字段）：
 
 ```json
 {
@@ -221,7 +224,7 @@ OCR 是确定性不强的小模型：偶发漏检（例如一个小标签没被�
 ## 调试
 
 ```powershell
-# 46 项协议 / 配置检查
+# 49 项协议 / 配置检查
 pc\DouyinPcRemote.Tests\bin\Release\net8.0-windows10.0.19041.0\DouyinPcRemote.Tests.exe
 
 # 列出 Windows 已配对蓝牙设备

@@ -330,6 +330,21 @@ public sealed class DouyinController
                 TapKey(0x20); // Space toggles playback while the Douyin window is active.
                 Thread.Sleep(_settings.ActionDelayMs);
                 break;
+            case "TOGGLE_LIKE":
+                TapKey(0x5A); // Douyin default shortcut Z: like / unlike.
+                Thread.Sleep(_settings.ActionDelayMs);
+                AppLog.Write("发送 Z 键：点赞 / 取消点赞");
+                break;
+            case "TOGGLE_COMMENT":
+                TapKey(0x58); // Douyin default shortcut X: open / close comments.
+                Thread.Sleep(_settings.ActionDelayMs);
+                AppLog.Write("发送 X 键：打开 / 关闭评论区");
+                break;
+            case "TOGGLE_FAVORITE":
+                TapKey(0x43); // Douyin default shortcut C: favorite / unfavorite.
+                Thread.Sleep(_settings.ActionDelayMs);
+                AppLog.Write("发送 C 键：收藏 / 取消收藏");
+                break;
             case "VOLUME_UP":
                 TapKey(0xAF); // Windows media volume up key.
                 Thread.Sleep(_settings.ActionDelayMs);
@@ -847,6 +862,9 @@ internal static class Native
     [DllImport("user32.dll")]
     private static extern void keybd_event(byte virtualKey, byte scanCode, uint flags, UIntPtr extraInfo);
 
+    [DllImport("user32.dll")]
+    private static extern uint MapVirtualKey(uint code, uint mapType);
+
     internal static string GetWindowTitle(IntPtr hwnd)
     {
         int length = GetWindowTextLength(hwnd);
@@ -927,8 +945,9 @@ internal static class Native
     internal static void SendKey(ushort virtualKey, bool keyUp)
     {
         // Chromium/Douyin ignores virtual-key-only SendInput records on some systems
-        // when no scan code is present. keybd_event fills in the scan code, which is
-        // needed for Space (播放/暂停) and the Alt foreground-lock fallback.
-        keybd_event((byte)virtualKey, 0, keyUp ? KEYEVENTF_KEYUP : 0, UIntPtr.Zero);
+        // when no scan code is present. Provide both virtual-key and hardware scan code
+        // so letter shortcuts (Z / X / C) work in the Chromium-based Douyin window.
+        uint scan = MapVirtualKey(virtualKey, 0);
+        keybd_event((byte)virtualKey, (byte)scan, keyUp ? KEYEVENTF_KEYUP : 0, UIntPtr.Zero);
     }
 }

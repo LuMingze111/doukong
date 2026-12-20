@@ -163,6 +163,12 @@ Check(Protocol.TryNormalize("MOUSE_UP right", out RemoteCommand mu) &&
 Check(!Protocol.TryNormalize("MOUSE_CLICK middle", out _), "unknown mouse button rejected");
 Check(Protocol.TryNormalize("MOUSE_STATUS", out RemoteCommand ms) &&
       ms.WireName == "MOUSE_STATUS", "mouse status command");
+Check(Protocol.TryNormalize("TOGGLE_LIKE", out RemoteCommand tl) && tl.WireName == "TOGGLE_LIKE",
+    "like toggle command");
+Check(Protocol.TryNormalize("TOGGLE_COMMENT", out RemoteCommand tc) && tc.WireName == "TOGGLE_COMMENT",
+    "comment toggle command");
+Check(Protocol.TryNormalize("TOGGLE_FAVORITE", out RemoteCommand tf) && tf.WireName == "TOGGLE_FAVORITE",
+    "favorite toggle command");
 
 Console.WriteLine($"RESULT passed={passed} failed={failed}");
 return failed == 0 ? 0 : 1;

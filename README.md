@@ -2,14 +2,14 @@
 
 ![抖控项目宣传图](docs/hero.png)
 
-「抖控」是面向桌面短视频操作与跨设备输入控制场景的双端控制原型。项目基于 Android、.NET 8 与 Windows 原生输入接口实现，集成标准蓝牙 SPP 连接、抖音桌面版固定动作遥控、基于 Windows OCR 的界面文字定位、七档倍速、系统音量、窗口控制与自动启动，以及电脑触控板的相对鼠标移动、点击、滚轮与拖动。
+「抖控」是面向桌面短视频操作与跨设备输入控制场景的双端控制原型。项目基于 Android、.NET 8 与 Windows 原生输入接口实现，集成标准蓝牙 SPP 连接、抖音桌面版固定动作遥控、基于 Windows OCR 的界面文字定位、七档倍速、系统音量、点赞/评论/收藏切换、窗口控制与自动启动，以及电脑触控板的相对鼠标移动、点击、滚轮与拖动。
 
 **手机平台：** Android 8.0+  
 **电脑平台：** Windows 10 2004+ / Windows 11 x64  
 **开发框架：** AndroidX Material Components / .NET 8 WinForms  
 **开发语言：** Java / C#  
 **通信方式：** Bluetooth Classic SPP（RFCOMM）  
-**当前版本：** v1.5.2  
+**当前版本：** v1.6.0  
 **开发协助：** DeepSeek Harness
 
 ## 界面展示
@@ -33,6 +33,7 @@ Windows 电脑端负责蓝牙连接、抖音窗口识别、遥控动作与全局
 
 - 蓝牙 SPP 连接：手机作为 RFCOMM 服务端，电脑端主动查询并连接，使用标准 SPP UUID；已配对设备可记忆，下次自动尝试连接
 - 抖音播放控制：顶部大号「播放 / 暂停」按钮，以及独立的七档倍速按钮（`0.75x`、`1.0x`、`1.25x`、`1.5x`、`1.75x`、`2.0x`、`3.0x`）
+- 互动切换：点赞、评论、收藏三个按钮对应抖音默认快捷键 Z / X / C，每次点按切换状态——点赞↔取消点赞、打开↔关闭评论区、收藏↔取消收藏
 - 视频切换：「上一个视频」「下一个视频」支持点按，卡片内不再响应上下滑手势
 - 音量控制：音量 + / 音量 − 发送 Windows 系统媒体键，调整电脑系统音量
 - 快捷导航：精选、推荐、消息、关注、朋友、我的六个入口；电脑端通过 Windows OCR 自动定位界面中文标签
@@ -96,6 +97,7 @@ ERR MOUSE_CLICK 参数无效
 | --- | --- |
 | 抖音导航 | `FEATURED`、`RECOMMEND`、`MESSAGES`、`FOLLOWING`、`FRIENDS`、`MINE` |
 | 播放控制 | `TOGGLE_PLAY`、`SWIPE_UP`、`SWIPE_DOWN`、`SET_SPEED <档位>`、`WINDOW_FULLSCREEN` |
+| 互动切换 | `TOGGLE_LIKE`、`TOGGLE_COMMENT`、`TOGGLE_FAVORITE` |
 | 系统与窗口 | `VOLUME_UP`、`VOLUME_DOWN`、`WINDOW_MINIMIZE`、`WINDOW_MAXIMIZE`、`WINDOW_CLOSE`、`LAUNCH_DOUYIN`、`PING` |
 | 全局鼠标 | `MOUSE_MOVE dx dy`、`MOUSE_WHEEL delta`、`MOUSE_CLICK left/right/double`、`MOUSE_DOWN left/right`、`MOUSE_UP left/right`、`MOUSE_STATUS` |
 
@@ -125,14 +127,14 @@ ERR MOUSE_CLICK 参数无效
 
 编译产物不提交到 Git 仓库，请从 [GitHub Releases](https://github.com/LuMingze111/doukong/releases/latest) 下载：
 
-- 手机：`DouyinRemote-1.5.2.apk`（versionCode 10）
+- 手机：`DouyinRemote-1.6.0.apk`（versionCode 11）
 - 电脑：`DouyinPcRemote.exe`（约 73 MB，自包含 .NET 8）
-- 完整包：`DouyinBtRemote-1.5.2.zip`
+- 完整包：`DouyinBtRemote-1.6.0.zip`
 
 安装与连接步骤：
 
 1. 关闭旧电脑端，运行新的 `DouyinPcRemote.exe`。
-2. 手机安装 `DouyinRemote-1.5.2.apk`。公开仓库版包名为 `com.douyinremote.app`；如手机曾安装其他包名的旧版，请先卸载旧版再安装。
+2. 手机安装 `DouyinRemote-1.6.0.apk`。公开仓库版包名为 `com.douyinremote.app`；如手机曾安装其他包名的旧版，请先卸载旧版再安装。
 3. 手机点击「开启等待连接」，电脑端点击「查找并连接手机」。
 4. 连接成功后，手机顶部「抖音遥控」与「电脑触控板」两个页面可直接使用。
 
@@ -151,7 +153,7 @@ dotnet publish pc\DouyinPcRemote\DouyinPcRemote.csproj -c Release -r win-x64 `
   --self-contained true -p:PublishSingleFile=true `
   -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o dist\pc
 
-# 协议与配置检查（46 项）
+# 协议与配置检查（49 项）
 dotnet run --project pc\DouyinPcRemote.Tests -c Release
 ```
 
@@ -186,7 +188,7 @@ docs/
 
 ## 验证情况
 
-已在 Android 真机与 Windows 电脑上验证完整链路：蓝牙配对与连接、抖音播放与暂停、七档倍速、系统音量、六个快捷导航入口、窗口全屏、窗口最小化/最大化/关闭/启动，以及电脑触控板的鼠标移动、左键、右键、双击、滚轮与拖动。电脑端 46 项协议与配置检查全部通过。
+已在 Android 真机与 Windows 电脑上验证完整链路：蓝牙配对与连接、抖音播放与暂停、七档倍速、系统音量、点赞/评论/收藏切换、六个快捷导航入口、窗口全屏、窗口最小化/最大化/关闭/启动，以及电脑触控板的鼠标移动、左键、右键、双击、滚轮与拖动。电脑端 49 项协议与配置检查全部通过。
 
 ## 开发说明
 
