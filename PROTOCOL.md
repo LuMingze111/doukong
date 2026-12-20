@@ -83,6 +83,8 @@
 
 兼容别名（电脑端解析，方便调试 / 旧调用）：`NEXT → SWIPE_UP`、`PREV → SWIPE_DOWN`、`HOME → FEATURED`、`PLAY → TOGGLE_PLAY`、`LIKE → TOGGLE_LIKE`、`COMMENT → TOGGLE_COMMENT`、`FAVORITE → TOGGLE_FAVORITE`、`FULLSCREEN → WINDOW_FULLSCREEN`。
 
+> **快捷键依赖警告：** `TOGGLE_PLAY`、`TOGGLE_LIKE`、`TOGGLE_COMMENT`、`TOGGLE_FAVORITE` 通过模拟键盘实现，默认分别发送抖音的 `Space`、`Z`、`X`、`C` 快捷键（`keybd_event`，带硬件扫描码）。如果用户在抖音里修改了这些快捷键，或不同版本/平台的默认快捷键不同，相应按钮可能失效或误触发其它操作。其它指令使用鼠标/滚轮、OCR 点击、Win32 窗口接口或全局鼠标注入，不依赖抖音快捷键。
+
 `SET_SPEED` 是唯一带参数的命令，参数与命令名用空格分隔，例如 `SET_SPEED 1.5`；非法值（如 2.5、缺少参数）会被电脑端判为未知/无效指令。
 
 > 手机界面的标题从“上滑 / 下滑”改成了动作语义的“下一个视频 / 上一个视频”，但实际发出去的指令和滚轮方向没有变：卡片内上滑 = 下一个，下滑 = 上一个。
