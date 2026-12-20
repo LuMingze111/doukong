@@ -1,4 +1,4 @@
-# 抖控 · 基于 Android 与 Windows 的抖音蓝牙遥控与电脑触控板
+# 抖控，在安卓设备上控制Windows版抖音。
 
 「抖控」是面向桌面短视频操作与跨设备输入控制场景的双端控制原型。项目基于 Android、.NET 8 与 Windows 原生输入接口实现，集成标准蓝牙 SPP 连接、抖音桌面版固定动作遥控、基于 Windows OCR 的界面文字定位、七档倍速、系统音量、窗口控制与自动启动，以及电脑触控板的相对鼠标移动、点击、滚轮与拖动。
 
@@ -104,7 +104,7 @@ ERR MOUSE_CLICK 参数无效
 
 ## 下载与安装
 
-编译产物不提交到 Git 仓库，请从 [GitHub Releases](https://github.com/LuMingze111/douyin-bt-remote/releases/latest) 下载：
+编译产物不提交到 Git 仓库，请从 [GitHub Releases](https://github.com/LuMingze111/doukong/releases/latest) 下载：
 
 - 手机：`DouyinRemote-1.5.2.apk`（versionCode 10）
 - 电脑：`DouyinPcRemote.exe`（约 73 MB，自包含 .NET 8）
