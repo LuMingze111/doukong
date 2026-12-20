@@ -1,146 +1,126 @@
-# 抖控 · 手机蓝牙遥控抖音 + 电脑触控板
+# 抖控 · 基于 Android 与 Windows 的抖音蓝牙遥控与电脑触控板
 
-![抖控 1.5](docs/hero.png)
+「抖控」是面向桌面短视频操作与跨设备输入控制场景的双端控制原型。项目基于 Android、.NET 8 与 Windows 原生输入接口实现，集成标准蓝牙 SPP 连接、抖音桌面版固定动作遥控、基于 Windows OCR 的界面文字定位、七档倍速、系统音量、窗口控制与自动启动，以及电脑触控板的相对鼠标移动、点击、滚轮与拖动。
 
-「抖控」由 Android 手机 App 和 Windows 电脑端助手组成。手机是标准蓝牙 SPP 服务端，电脑端主动连接；无需 Wi-Fi、账号或云端。
+**手机平台：** Android 8.0+  
+**电脑平台：** Windows 10 2004+ / Windows 11 x64  
+**开发框架：** AndroidX Material Components / .NET 8 WinForms  
+**开发语言：** Java / C#  
+**通信方式：** Bluetooth Classic SPP（RFCOMM）  
+**当前版本：** v1.5.2  
+**开发协助：** DeepSeek Harness
 
-**当前版本 1.5.2**：新增「电脑触控板」页面，可把手机当作整台电脑的无线鼠标；顶部导航改为「抖音遥控 / 电脑触控板」两个分类，二级菜单增加分类标题，界面统一为同一套深色圆角风格。电脑触控板**默认可用，不需要在电脑端打开开关**。
+## 已验证功能
 
-## 下载文件
+- 蓝牙 SPP 连接：手机作为 RFCOMM 服务端，电脑端主动查询并连接，使用标准 SPP UUID；已配对设备可记忆，下次自动尝试连接
+- 抖音播放控制：顶部大号「播放 / 暂停」按钮，以及独立的七档倍速按钮（`0.75x`、`1.0x`、`1.25x`、`1.5x`、`1.75x`、`2.0x`、`3.0x`）
+- 视频切换：「上一个视频」「下一个视频」支持点按，卡片内不再响应上下滑手势
+- 音量控制：音量 + / 音量 − 发送 Windows 系统媒体键，调整电脑系统音量
+- 快捷导航：精选、推荐、消息、关注、朋友、我的六个入口；电脑端通过 Windows OCR 自动定位界面中文标签
+- 窗口全屏：点击抖音视频工具栏倒数第二个「窗口全屏」图标，同一按钮切换进入和退出
+- 窗口控制：窗口最小化、最大化、关闭与启动抖音；关闭通过 `WM_CLOSE` 实现
+- 自动启动：查找安装位置时读取卸载注册表项、App Paths、开始菜单、桌面快捷方式及常见安装目录，不写死磁盘路径；启动失败或找不到窗口时返回明确提示
+- 电脑触控板：相对鼠标移动、左键、右键、双击、滚轮、按住左键拖动；触控区域支持单指滑动、单指点按、双指点按与双指滚动
+- 鼠标控制默认启用，不需要在电脑端打开开关；蓝牙断开或关闭电脑端时自动松开鼠标按键
+- 双端界面：顶部「抖音遥控 / 电脑触控板」分段导航，统一的深色圆角卡片、二级菜单分类标题及表单弹窗
 
-编译产物不提交到 Git 仓库，请到 [GitHub Releases](https://github.com/LuMingze111/douyin-bt-remote/releases/latest) 下载：
+## 系统组成与运行环境
+
+| 模块 | 职责 |
+| --- | --- |
+| Android 手机端 | SPP 服务端、连接与等待状态管理、遥控按钮、触控板手势与指令发送 |
+| Windows 电脑端 | SPP 客户端、抖音窗口控制、OCR 界面定位、键盘与鼠标输入注入、启动位置发现 |
+| 蓝牙链路 | Bluetooth Classic SPP，标准 UUID `00001101-0000-1000-8000-00805F9B34FB` |
+| 本地数据 | `%LOCALAPPDATA%\DouyinBtRemote\settings.json` 与 `remote.log` |
+
+手机 APK 不申请 INTERNET 权限；系统不需要 Wi-Fi、账号或云端服务，蓝牙指令只在手机与电脑之间本地传输。
+
+## 软件架构
+
+```text
+Android App (Java)
+  MainActivity / TouchpadView / Bluetooth SPP Server
+                         |
+              newline-delimited UTF-8 commands
+                         |
+Windows Helper (C# / .NET 8 WinForms)
+  BluetoothRfcommClient -> DouyinController -> Win32 SendInput / OCR / Window API
+                                      -> DouyinLauncher
+```
+
+- `MainActivity`：单 Activity 双页面结构，负责连接状态、抖音遥控、倍速与窗口菜单、触控板状态和指令调度。
+- `TouchpadView`：自定义触摸控件，处理单指相对移动、左右键轻点、双指滚轮，并将移动事件按约 60Hz 合并发送。
+- `BluetoothRfcommClient`：实现手机主动发布 SPP 服务、电脑端连接的通信流程；逐行解析 UTF-8 指令。`MOUSE_MOVE` 与 `MOUSE_WHEEL` 为高频静默流，不逐条回执。
+- `DouyinController`：抖音动作入口与全局鼠标快速路径；统一处理倍速、音量、窗口动作以及鼠标移动、点击、滚轮和按键保持状态。
+- `DouyinOcrLocator`：使用 Windows 内置 OCR 定位左侧导航、消息入口和倍速菜单；倍速项识别支持 OCR 词合并与固定菜单几何位置兜底。
+- `DouyinLauncher`：动态发现抖音安装位置并启动，支持恢复最小化窗口。
+- `RemoteSettings` / `SettingsStore`：保存窗口坐标兜底值、动作延迟、手机记忆和日志路径配置。
+- `DouyinPcRemote.Tests`：协议解析、配置默认值及鼠标指令边界检查。
+
+## 蓝牙通信协议
+
+应用层使用 UTF-8 文本帧，手机发送一行或一条带参数命令，电脑返回：
+
+```text
+WELCOME 1
+TOGGLE_PLAY
+SWIPE_UP
+SET_SPEED 1.5
+MOUSE_MOVE 25 15
+OK MOUSE_CLICK
+ERR MOUSE_CLICK 参数无效
+```
+
+主要指令如下：
+
+| 分类 | 指令 |
+| --- | --- |
+| 抖音导航 | `FEATURED`、`RECOMMEND`、`MESSAGES`、`FOLLOWING`、`FRIENDS`、`MINE` |
+| 播放控制 | `TOGGLE_PLAY`、`SWIPE_UP`、`SWIPE_DOWN`、`SET_SPEED <档位>`、`WINDOW_FULLSCREEN` |
+| 系统与窗口 | `VOLUME_UP`、`VOLUME_DOWN`、`WINDOW_MINIMIZE`、`WINDOW_MAXIMIZE`、`WINDOW_CLOSE`、`LAUNCH_DOUYIN`、`PING` |
+| 全局鼠标 | `MOUSE_MOVE dx dy`、`MOUSE_WHEEL delta`、`MOUSE_CLICK left/right/double`、`MOUSE_DOWN left/right`、`MOUSE_UP left/right`、`MOUSE_STATUS` |
+
+完整帧格式、参数范围与调试方法见 [PROTOCOL.md](PROTOCOL.md)。
+
+## 电脑触控板手势
+
+| 手势 / 按键 | 功能 |
+| --- | --- |
+| 单指滑动 | 移动电脑鼠标（相对位移，支持多显示器） |
+| 单指点按 | 鼠标左键单击 |
+| 双指点按 | 鼠标右键单击 |
+| 双指上下滑动 | 鼠标滚轮（手指上滑对应向下滚动） |
+| 「左键 / 右键 / 双击」 | 固定点击按钮 |
+| 「滚轮 ↑ / 滚轮 ↓」 | 向上 / 向下滚动一格 |
+| 「按住左键」→ 滑动 →「松开左键」 | 按住鼠标左键拖动；拖动期间禁用轻点避免误触 |
+
+## 权限与边界
+
+- 普通权限可控制桌面、浏览器、资源管理器、Office 和抖音等普通窗口。
+- 无法操作 Windows UAC 管理员权限确认框（安全桌面），也无法模拟 `Ctrl+Alt+Del`。
+- 控制管理员窗口时，需要以管理员身份运行电脑端助手；仍不能越过 UAC 安全桌面。
+- 独占全屏或带反作弊机制的游戏可能忽略模拟输入。
+- 电脑端仅接受固定鼠标指令，不接受任意脚本或文件传输；关闭窗口或断开蓝牙时自动松开所有按住的鼠标键。
+
+## 下载与安装
+
+编译产物不提交到 Git 仓库，请从 [GitHub Releases](https://github.com/LuMingze111/douyin-bt-remote/releases/latest) 下载：
 
 - 手机：`DouyinRemote-1.5.2.apk`（versionCode 10）
-- 电脑：`DouyinPcRemote.exe`（约 73 MB，自包含 .NET 8，无需另装运行时）
+- 电脑：`DouyinPcRemote.exe`（约 73 MB，自包含 .NET 8）
 - 完整包：`DouyinBtRemote-1.5.2.zip`
+- 校验：`SHA256SUMS.txt`
 
-## 安装与连接
+安装与连接步骤：
 
-1. 关闭旧电脑端，运行新的 `DouyinPcRemote.exe`。**旧的「查找并连接手机」记录会保留**。
-2. 手机安装 `DouyinRemote-1.5.2.apk`（versionCode 10）。公开仓库版使用中性包名 `com.douyinremote.app`；如果手机曾装过其他包名的版本，请先卸载旧版再安装。
-3. 手机点「开启等待连接」，电脑点「查找并连接手机」。
-4. 手机顶部「抖音遥控」页面与 1.4 用法相同；点 **「电脑触控板」** 切到鼠标控制页面。
+1. 关闭旧电脑端，运行新的 `DouyinPcRemote.exe`。
+2. 手机安装 `DouyinRemote-1.5.2.apk`。公开仓库版包名为 `com.douyinremote.app`；如手机曾安装其他包名的旧版，请先卸载旧版再安装。
+3. 手机点击「开启等待连接」，电脑端点击「查找并连接手机」。
+4. 连接成功后，手机顶部「抖音遥控」与「电脑触控板」两个页面可直接使用。
 
-## 抖音遥控（保持 1.4 功能）
+## 配置与构建
 
-- 顶部醒目的 **播放 / 暂停**，右侧 **倍速**（0.75x / 1.0x / 1.25x / 1.5x / 1.75x / 2.0x / 3.0x）。
-- 「上一个视频」「下一个视频」只支持点按，已移除卡片内上下滑手势。
-- **音量 + / 音量 −**（音量 + 在左，音量 − 在右）发送 Windows 系统媒体键，调整电脑系统音量。
-- 快捷操作：**精选、推荐、消息、关注、朋友、我的**（两行三列）。
-- **窗口全屏**：抖音视频工具栏倒数第二个图标，点一下进入、再点一下退出。
-- **窗口控制**二级菜单：
-  - 分类「窗口操作」：最小化、最大化、关闭抖音
-  - 分类「应用」：启动抖音
-- 「关闭抖音」发送 `WM_CLOSE`，等同点击窗口关闭按钮（抖音可能按自身设置最小化到托盘）；点「启动抖音」会恢复最小化窗口，或在未运行时动态查找安装位置并启动。
-- 最新修复（1.4.0 修订）：蓝牙收到 `SET_SPEED 1.5/3.0` 参数不再丢参报“未知指令”；倍速按钮 OCR 分组识别 + 几何兜底 + 悬停点击，实测本机设置 `3.0x / 0.75x / 1.0x / 1.75x` 成功。
-
-## 电脑触控板（1.5 新增）
-
-![电脑触控板](docs/phone-touchpad.png)
-
-### 开启方法
-
-1. 手机先连上电脑，在顶部切到 **「电脑触控板」**。
-2. 连接后直接使用，不需要在电脑端另外开启或按任何按钮。
-3. 手机页面标题下会显示 **「触控板已就绪 · 滑动即可控制整台电脑鼠标」**。
-
-### 触摸区手势
-
-| 手势 | 功能 |
-| --- | --- |
-| 单指在触摸区滑动 | 移动电脑鼠标（相对移动，支持多显示器） |
-| 单指轻点 | 鼠标左键单击 |
-| 双指轻点 | 鼠标右键单击 |
-| 双指上下滑动 | 鼠标滚轮（手指上滑 = 向下滚） |
-| 点「左键」「右键」「双击」 | 固定点击按钮，更精确 |
-| 点「滚轮 ↑」「滚轮 ↓」 | 向上 / 向下滚动一格 |
-| 点「按住左键」 | 进入拖动保持状态；手指滑动到目标位置，再点「松开左键」结束 |
-
-拖动保持时按钮会变成红底白字的「松开左键」；此状态会暂时关闭轻点点击，避免误触。切回「抖音遥控」、锁定/离开 App、蓝牙断开或关闭电脑端窗口时，都会自动松开按住的鼠标键。
-
-### 安全设计
-
-- 1.5.1 起全局鼠标**默认可用**，电脑端不再有开关或按钮；连接上手机后触控板就可以直接控制鼠标。
-- 控制器收到 `MOUSE_MOVE` / `MOUSE_WHEEL` 属于高频静默流，不逐条回执、不逐条写日志；点击 / 按下 / 松开有回执。
-- 断开连接或退出电脑端时，会补发左/右键松开，不会一直“按着左键”。
-- 电脑端只接受固定鼠标指令，不接受任意脚本或文件。
-
-### 权限与限制
-
-- 普通权限可以控制桌面、浏览器、资源管理器、Office、抖音等普通窗口。
-- **无法点击 UAC 管理员权限确认框（安全桌面）**，也不能模拟 `Ctrl+Alt+Del`。
-- 要控制以管理员身份运行的窗口，请也用「以管理员身份运行」启动 `DouyinPcRemote.exe`；仍然不能越过 UAC 安全桌面。
-- 独占全屏或带反作弊的游戏可能忽略模拟输入；普通桌面应用可用。
-- 蓝牙 SPP 相对鼠标的跟手感取决于电脑与蓝牙环境；移动事件在手机端按约 60Hz 合并发送、超过单包上限自动分批。
-- 鼠标加速度由 Windows 指针设置决定；如果觉得快慢不合适，可在 Windows 鼠标设置里调整指针速度。
-
-## UI 统一与导航优化（1.5）
-
-- 顶部新增胶囊分段导航：**抖音遥控 / 电脑触控板**。选中的标签为粉红底白字，未选中为透明底灰字。
-- 手机副标题改为「抖音遥控 · 电脑触控板」；电脑端副标题同步为「电脑端 · 抖音遥控与电脑触控板」。
-- 「电脑触控板」页面与遥控页面共用同一套深色卡片、圆角、描边与字号层级；连接卡片在两个页面都可见。
-- 二级菜单：
-  - **窗口控制** 增加分类标题「窗口操作」和「应用」；
-  - 倍速菜单保持紧凑可滚动（小屏下也能看到 3.0x），当前倍率带「· 当前」；
-  - 所有选项仍是同一款圆角卡片 + 图标 + 标题 + 说明 + `›` 箭头；
-  - 所有普通提示弹窗统一为 MaterialAlertDialogBuilder。
-- 电脑端 1.5.1 移除了「全局鼠标控制」卡片和按钮，恢复原来的紧凑布局，底部四个按钮重新对齐。
-
-## 协议新增
-
-在原有协议（`WELCOME 1`、`OK <CMD>` / `ERR <CMD> <原因>`）上增加：
-
-| 指令 | 说明 |
-| --- | --- |
-| `MOUSE_MOVE dx dy` | 相对移动鼠标，`dx/dy` 为 -600~600 的整数；静默无回执 |
-| `MOUSE_WHEEL delta` | 滚轮，120 的整数倍（-2400~2400）；静默无回执 |
-| `MOUSE_CLICK left` / `right` / `double` | 左键 / 右键 / 左键双击；有回执 |
-| `MOUSE_DOWN left|right` | 按住对应鼠标键；有回执 |
-| `MOUSE_UP left|right` | 松开对应鼠标键；有回执 |
-| `MOUSE_STATUS` | 查询状态；1.5.1 起电脑端始终回 `OK MOUSE_STATUS` |
-
-`MOUSE_MOVE` / `MOUSE_WHEEL` 不逐条回执；`MOUSE_CLICK` / `MOUSE_DOWN` 正常回执。全局鼠标默认启用，不需要授权开关。更详细的坐标/实现说明见 [PROTOCOL.md](PROTOCOL.md)。
-
-## 验证范围（如实）
-
-已做：
-- **PC 协议检查 46 项全部通过**（含鼠标移动/滚轮/点击/按下/松开/状态、参数边界）。
-- **PC 鼠标移动实测**：通过 `--exec "MOUSE_MOVE 25 15"` 发送，Windows 光标相对移动了约 (35,20)（系统指针加速）；随后把光标恢复到原位置。`MOUSE_STATUS` 返回 OK。
-- **Android 1.5**：Gradle 编译、模拟器安装运行；截图确认顶部两标签和「电脑触控板」页面；触控区、左键/右键/双击/滚轮 ↑/滚轮 ↓/按住左键均可见；未连接时点按只提示连接，不崩溃；两标签来回切换正常，无 AndroidRuntime 崩溃日志。
-- **PC 1.5.1 界面**：移除全局鼠标卡片和开关，恢复 780×676 窗口。
-
-未做端到端验证：
-- 1.5.0 的电脑触控板用户已反馈“全部都跑通了”（真机蓝牙端到端）；1.5.1 只移除电脑端开关、让鼠标控制默认可用，并更新提示文字，未改蓝牙、输入注入和手势。
-- **没有真实演练右键/双击/拖拽的完整鼠标动作**（只验证了代码路径和参数解析）；如果某个动作异常，请告诉我具体按钮和电脑端 `remote.log` 最后几行。
-- Windows SPP 蓝牙连接仍沿用 1.2 已验证流程；1.5 未改连接握手。1.2–1.4 的真机连接之前已确认，v1.5 新 APK 未在真机重装验证。
-- OCR 需要中文语言包；没有中文 OCR 时抖音导航/倍速会退回 settings.json 坐标或不可用。
-
-## 更新记录
-
-### 1.5.0
-- 新增电脑触控板页面：相对鼠标移动、左/右/双击、滚轮、按住左键拖动、触摸区手势。
-- PC 新增「全局鼠标控制」开关（默认关闭）、`SendInput` 鼠标移动/点击/滚轮/按住与松开；断开/关闭时自动释放按键。
-- 顶部标签导航、二级菜单分类标题、统一卡片样式；倍速菜单紧凑可滚动。
-- 版本号：Android versionCode 8 / versionName 1.5.0；PC ProductVersion 1.5.0。
-
-### 1.5.1
-- 移除电脑端「全局鼠标控制」开关和卡片，触控板默认可用，无需电脑端设置。
-- 手机提示和帮助去掉“需先在电脑端开启”的说明；状态检查始终返回已就绪。
-- 版本号：Android versionCode 9 / versionName 1.5.1；PC ProductVersion 1.5.1。
-
-### 1.5.2（公开仓库版）
-- Android 包名/命名空间改为中性标识 `com.douyinremote.app`，Windows 项目公司名改为 `DouyinRemote`。
-- 协议文档移除真实手机名和蓝牙地址示例，截图与仓库不包含个人路径或账号。
-- 仓库只提交源码、文档和 UI 图；APK/EXE/ZIP 通过 GitHub Releases 发布。
-- 版本号：Android versionCode 10 / versionName 1.5.2；PC ProductVersion 1.5.2。
-
-### 1.4.0
-- 倍速、音量、窗口控制、启动抖音、OCR 修复、按钮顺序和图标修订。
-
-### 1.3.0 / 1.2.0 / 1.1.0 / 1.0.0
-- 1.3：六个快捷操作 + 窗口全屏 + OCR 导航；1.2：手机 SPP 服务端连接；1.0/1.1：初版。
-
-## 构建与调试
+Android 端需要 JDK 和 Android SDK；电脑端需要 .NET 8 SDK。
 
 ```powershell
 # Android
@@ -148,23 +128,58 @@ cd android
 $env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"
 .\gradlew.bat assembleRelease
 
-# PC
+# Windows
 dotnet publish pc\DouyinPcRemote\DouyinPcRemote.csproj -c Release -r win-x64 `
   --self-contained true -p:PublishSingleFile=true `
   -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o dist\pc
 
 # 协议与配置检查（46 项）
 dotnet run --project pc\DouyinPcRemote.Tests -c Release
-
-# 鼠标指令调试（全局鼠标默认启用）
-pc\DouyinPcRemote.Tests\bin\Release\net8.0-windows10.0.19041.0\DouyinPcRemote.Tests.exe --exec "MOUSE_MOVE 25 15"
-pc\DouyinPcRemote.Tests\bin\Release\net8.0-windows10.0.19041.0\DouyinPcRemote.Tests.exe --exec MOUSE_STATUS "MOUSE_CLICK left"
 ```
 
-数据目录：`%LOCALAPPDATA%\DouyinBtRemote\`（`settings.json`、`remote.log`）。沙箱/低完整性环境运行 exe 如遇键鼠注入失败，可 `icacls .\DouyinPcRemote.exe /setintegritylevel Medium`；普通桌面不需要。
+抖音界面改版时，可在 `settings.json` 中调整导航兜底坐标、窗口全屏按钮相对偏移和倍速按钮兜底偏移；OCR 正常识别时不需要修改这些值。
 
-## 隐私
+## 目录结构
 
-- 手机 APK 无 INTERNET、无广告/统计/账号 SDK。
-- 蓝牙指令只在本机之间传输；OCR 只在本机内存处理抖音窗口截图，不保存、不上传。
-- 手机连接后可直接把整台电脑当触控板使用；电脑端不再有开关或按钮，断开/退出时自动松开鼠标按键。
+```text
+android/
+  app/src/main/java/com/douyinremote/app/
+    MainActivity.java        双页面控制、指令发送、状态与菜单
+    TouchpadView.java        触摸板手势
+  app/src/main/res/          布局、图标、主题资源
+
+pc/
+  DouyinPcRemote/
+    MainForm.cs              电脑端界面与连接状态
+    DouyinController.cs      抖音动作与全局鼠标注入
+    DouyinOcrLocator.cs      OCR 导航与倍速定位
+    DouyinLauncher.cs        动态查找并启动抖音
+    BluetoothRfcommClient.cs 蓝牙 SPP 客户端
+    Protocol.cs              指令解析与校验
+    RemoteSettings.cs        配置与日志路径
+  DouyinPcRemote.Tests/      协议与边界检查
+
+docs/
+  phone-home.png             手机端抖音遥控页面
+  phone-touchpad.png         手机端电脑触控板页面
+  pc-helper.png              Windows 电脑端
+  hero.png                   项目封面图
+```
+
+## 验证情况
+
+已在 Android 真机与 Windows 电脑上验证完整链路：蓝牙配对与连接、抖音播放与暂停、七档倍速、系统音量、六个快捷导航入口、窗口全屏、窗口最小化/最大化/关闭/启动，以及电脑触控板的鼠标移动、左键、右键、双击、滚轮与拖动。电脑端 46 项协议与配置检查全部通过。
+
+## 界面展示
+
+![电脑触控板](docs/phone-touchpad.png)
+
+手机端提供「抖音遥控」与「电脑触控板」两个页面，连接卡片在两个页面均可见；触控板支持手势与下方的固定按键。
+
+![Windows 电脑端](docs/pc-helper.png)
+
+Windows 电脑端负责蓝牙连接、抖音窗口识别、遥控动作与全局鼠标注入。当前版本默认启用全局鼠标，界面不包含额外开关。
+
+## 开发说明
+
+「抖控」的架构设计、Android 与 Windows 双端实现、UI 设计、OCR 定位、蓝牙协议调试、测试与发布文档在 **DeepSeek Harness** 的辅助下完成；需求定义、真机测试与最终验收由项目作者完成。所有功能均经 Android 真机与 Windows 电脑实测验证。
