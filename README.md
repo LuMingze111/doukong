@@ -128,7 +128,6 @@ ERR MOUSE_CLICK 参数无效
 - 手机：`DouyinRemote-1.5.2.apk`（versionCode 10）
 - 电脑：`DouyinPcRemote.exe`（约 73 MB，自包含 .NET 8）
 - 完整包：`DouyinBtRemote-1.5.2.zip`
-- 校验：`SHA256SUMS.txt`
 
 安装与连接步骤：
 
