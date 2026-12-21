@@ -32,7 +32,7 @@ internal static class DouyinOcrLocator
 
     private static bool _unavailableLogged;
 
-    private sealed record OcrToken(string Text, RectangleF Rect);
+    internal sealed record OcrToken(string Text, RectangleF Rect);
 
     public static bool TryLocate(IntPtr hwnd, string action, double dpiScale, out Point clientPoint)
     {
@@ -267,8 +267,234 @@ internal static class DouyinOcrLocator
         }
     }
 
+    private sealed record OcrRow(float CenterX, float CenterY, float Top, string Text);
+
+    /// <summary>
+    /// Finds the like / comment / favorite button by reading the right-rail count labels
+    /// (for example “6016”, “177”, “660”) and using the known offset from a count label
+    /// to the icon directly above it. Works with a shifted rail (comments panel open).
+    /// </summary>
+    public static bool TryLocateReaction(IntPtr hwnd, string action, double dpiScale,
+        out Point clientPoint)
+    {
+        clientPoint = Point.Empty;
+        int index = action switch
+        {
+            "LIKE" => 0,
+            "COMMENT" => 1,
+            "FAVORITE" => 2,
+            _ => -1,
+        };
+        if (index < 0) return false;
+        try
+        {
+            Native.GetClientRect(hwnd, out Native.RECT rc);
+            int w = rc.Right - rc.Left;
+            int h = rc.Bottom - rc.Top;
+            if (w < 640 || h < 360) return false;
+            int regionWidth = Math.Min(w, Math.Max(360, (int)Math.Round(640 * dpiScale)));
+            int narrowWidth = Math.Min(w, Math.Max(100, (int)Math.Round(150 * dpiScale)));
+            int top = (int)Math.Round(h * 0.26);
+            int bottom = (int)Math.Round(h * 0.94);
+            Rectangle narrowRegion = new(w - narrowWidth, top, narrowWidth, bottom - top);
+            Rectangle wideRegion = new(w - regionWidth, top, regionWidth, bottom - top);
+            for (int attempt = 0; attempt < 3; attempt++)
+            {
+                if (attempt > 0) Thread.Sleep(180);
+                // First try the narrow strip at the right edge: it contains only the
+                // rail and is much easier for OCR on busy video frames. The wider crop
+                // is needed when the comments panel has shifted the rail to the left.
+                foreach (Rectangle region in new[] { narrowRegion, wideRegion })
+                {
+                    List<OcrToken>? tokens = ReadClientRegionTokens(hwnd, region);
+                    if (tokens == null) continue;
+                    List<OcrRow> numericRows = BuildOcrRows(tokens, dpiScale)
+                        .Where(r => Regex.IsMatch(r.Text, @"^\d[\d,，\.．万wW+%]*$"))
+                        .ToList();
+                    if (TryPickRailLattice(numericRows, w, h, dpiScale, index, out Point found))
+                    {
+                        clientPoint = found;
+                        return true;
+                    }
+                }
+            }
+            AppLog.Write("Interaction OCR: no right-rail count lattice found");
+            return false;
+        }
+        catch (Exception ex)
+        {
+            AppLog.Write("OCR reaction-button locate failed: " + ex.Message);
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// OCR can miss one small count label (especially while comments are open). The four
+    /// right-rail count labels form a vertical lattice with a pitch of roughly 84..90 px
+    /// at 100% DPI. Pick the best count column near the bottom-right, fit its pitch, and
+    /// reconstruct the missing rows so the like/comment/favorite icon can still be found.
+    /// </summary>
+    private static bool TryPickRailLattice(List<OcrRow> rows, int w, int h, double scale,
+        int targetIndex, out Point point)
+    {
+        point = Point.Empty;
+        List<List<OcrRow>> clusters = new();
+        foreach (OcrRow row in rows.OrderBy(r => r.CenterX).ThenBy(r => r.Top))
+        {
+            List<OcrRow>? cluster = clusters.LastOrDefault(c =>
+                Math.Abs(c.Average(r => r.CenterX) - row.CenterX) <= 12 * scale);
+            if (cluster == null)
+            {
+                cluster = new List<OcrRow>();
+                clusters.Add(cluster);
+            }
+            cluster.Add(row);
+        }
+        double bestScore = double.MinValue;
+        double bestPitch = 0;
+        float bestX = 0;
+        float bestLowestTop = 0;
+        int bestMatched = 0;
+        foreach (List<OcrRow> cluster in clusters)
+        {
+            if (cluster.Count < 2) continue;
+            OcrRow lowest = cluster.OrderBy(r => r.Top).Last();
+            if (lowest.Top < h * 0.70 || lowest.Top > h * 0.90) continue;
+            float meanX = (float)cluster.Average(r => r.CenterX);
+            for (double pitch = 70 * scale; pitch <= 105 * scale; pitch += 0.5 * scale)
+            {
+                int matched = 0;
+                double error = 0;
+                HashSet<int> levels = new();
+                foreach (OcrRow row in cluster)
+                {
+                    double diff = lowest.Top - row.Top;
+                    int level = (int)Math.Round(diff / pitch);
+                    if (level < 0 || level > 3) continue;
+                    double offset = Math.Abs(diff - level * pitch);
+                    if (offset > 4.5 * scale) continue;
+                    if (levels.Add(level))
+                    {
+                        matched++;
+                        error += offset;
+                    }
+                }
+                if (matched < 2) continue;
+                double score = matched * 100 + (matched >= 3 ? 100 : 0) - error / scale;
+                if (meanX < w * 0.55) score -= 100;
+                if (score > bestScore)
+                {
+                    bestScore = score;
+                    bestPitch = pitch;
+                    bestX = meanX;
+                    bestLowestTop = lowest.Top;
+                    bestMatched = matched;
+                }
+            }
+        }
+        if (bestMatched < 2) return false;
+        double countTop = bestLowestTop - (3 - targetIndex) * bestPitch;
+        point = new Point((int)Math.Round(bestX),
+            (int)Math.Round(countTop - 34 * scale));
+        return true;
+    }
+
+    private static List<OcrRow> BuildOcrRows(List<OcrToken> tokens, double dpiScale)
+    {
+        // Group tokens into visual text fragments: same line (Y) AND close on X.
+        // When the comments panel is open, its text shares Y coordinates with the
+        // right-rail counts; a purely vertical grouping would merge both columns into
+        // one wide row and discard the count label. Horizontal proximity keeps the
+        // rail count as its own row.
+        var groups = new List<List<OcrToken>>();
+        foreach (OcrToken token in tokens.OrderBy(t => t.Rect.Y + t.Rect.Height / 2)
+                     .ThenBy(t => t.Rect.X))
+        {
+            float centerY = token.Rect.Y + token.Rect.Height / 2;
+            List<OcrToken>? group = groups.FirstOrDefault(g =>
+                Math.Abs(g.Average(t => t.Rect.Y + t.Rect.Height / 2) - centerY) <= 8 * dpiScale
+                && HorizontalGap(g, token) <= 14 * dpiScale);
+            if (group == null)
+            {
+                group = new List<OcrToken>();
+                groups.Add(group);
+            }
+            group.Add(token);
+        }
+        List<OcrRow> rows = new();
+        foreach (List<OcrToken> group in groups)
+        {
+            List<OcrToken> ordered = group.OrderBy(t => t.Rect.X).ToList();
+            float left = ordered.Min(t => t.Rect.X);
+            float right = ordered.Max(t => t.Rect.Right);
+            float top = ordered.Min(t => t.Rect.Y);
+            float bottom = ordered.Max(t => t.Rect.Bottom);
+            if (right - left > 112 * dpiScale || bottom - top > 28 * dpiScale) continue;
+            rows.Add(new OcrRow((left + right) / 2, (top + bottom) / 2, top,
+                string.Concat(ordered.Select(t => t.Text))));
+        }
+        return rows;
+    }
+
+    private static float HorizontalGap(List<OcrToken> group, OcrToken token)
+    {
+        float left = group.Min(t => t.Rect.X);
+        float right = group.Max(t => t.Rect.Right);
+        return Math.Max(0, Math.Max(left - token.Rect.Right, token.Rect.X - right));
+    }
+
+    /// <summary>
+    /// Finds the leftmost “弹” control in the bottom-left video toolbar. That is the
+    /// danmaku on/off toggle; the second adjacent icon opens danmaku settings instead.
+    /// </summary>
+    public static bool TryLocateDanmakuToggle(IntPtr hwnd, double dpiScale, out Point clientPoint)
+    {
+        clientPoint = Point.Empty;
+        try
+        {
+            Native.GetClientRect(hwnd, out Native.RECT rc);
+            int w = rc.Right - rc.Left;
+            int h = rc.Bottom - rc.Top;
+            Rectangle region = new(0, Math.Max(0, h - (int)Math.Round(115 * dpiScale)),
+                Math.Min(w, (int)Math.Round(360 * dpiScale)), (int)Math.Round(115 * dpiScale));
+            List<OcrToken>? tokens = ReadClientRegionTokens(hwnd, region);
+            if (tokens == null) return false;
+            OcrToken? best = null;
+            foreach (OcrToken token in tokens)
+            {
+                if (!token.Text.Contains("弹", StringComparison.Ordinal)) continue;
+                float centerX = token.Rect.X + token.Rect.Width / 2;
+                float centerY = token.Rect.Y + token.Rect.Height / 2;
+                if (centerX > 290 * dpiScale || centerY < h - 85 * dpiScale) continue;
+                if (best == null || token.Rect.X < best.Rect.X) best = token;
+            }
+            if (best == null)
+            {
+                AppLog.Write("弹幕按钮 OCR 未找到");
+                return false;
+            }
+            clientPoint = new Point(
+                (int)Math.Round(best.Rect.X + best.Rect.Width / 2),
+                (int)Math.Round(best.Rect.Y + best.Rect.Height / 2));
+            return true;
+        }
+        catch (Exception ex)
+        {
+            AppLog.Write("OCR 定位弹幕按钮失败：" + ex.Message);
+            return false;
+        }
+    }
+
     private static List<OcrToken>? ReadBottomRightTokens(IntPtr hwnd, double dpiScale,
         double widthLogical, double heightLogical, int clientW, int clientH)
+    {
+        int rw = Math.Min(clientW, Math.Max(240, (int)Math.Round(widthLogical * dpiScale)));
+        int rh = Math.Min(clientH, Math.Max(80, (int)Math.Round(heightLogical * dpiScale)));
+        return ReadClientRegionTokens(hwnd, new Rectangle(clientW - rw, clientH - rh, rw, rh));
+    }
+
+    /// <summary>Runs the same upscaled Windows OCR on any client-pixel rectangle.</summary>
+    internal static List<OcrToken>? ReadClientRegionTokens(IntPtr hwnd, Rectangle region)
     {
         OcrEngine? engine = OcrEngine.TryCreateFromLanguage(new Language("zh-Hans"))
                             ?? OcrEngine.TryCreateFromUserProfileLanguages();
@@ -281,11 +507,13 @@ internal static class DouyinOcrLocator
             }
             return null;
         }
+        Native.GetClientRect(hwnd, out Native.RECT rc);
+        int clientW = rc.Right - rc.Left;
+        int clientH = rc.Bottom - rc.Top;
+        region.Intersect(new Rectangle(0, 0, clientW, clientH));
+        if (region.Width < 2 || region.Height < 2) return null;
         Native.POINT origin = new(0, 0);
         if (!Native.ClientToScreen(hwnd, ref origin)) return null;
-        int rw = Math.Min(clientW, Math.Max(240, (int)Math.Round(widthLogical * dpiScale)));
-        int rh = Math.Min(clientH, Math.Max(80, (int)Math.Round(heightLogical * dpiScale)));
-        Rectangle region = new(clientW - rw, clientH - rh, rw, rh);
         using Bitmap? screen = Capture(origin.X, origin.Y, clientW, clientH);
         if (screen == null) return null;
         using Bitmap crop = screen.Clone(region, PixelFormat.Format32bppArgb);
@@ -315,6 +543,19 @@ internal static class DouyinOcrLocator
             }
         }
         return tokens;
+    }
+
+    internal static string DumpRightRailTokens(IntPtr hwnd)
+    {
+        Native.GetClientRect(hwnd, out Native.RECT rc);
+        int w = rc.Right - rc.Left;
+        int h = rc.Bottom - rc.Top;
+        Rectangle region = new(Math.Max(0, w - 640), (int)Math.Round(h * 0.25),
+            Math.Min(640, w), Math.Max(120, (int)Math.Round(h * 0.68)));
+        List<OcrToken>? tokens = ReadClientRegionTokens(hwnd, region);
+        if (tokens == null) return "(null)";
+        return string.Join("\n", tokens.OrderBy(t => t.Rect.Y).ThenBy(t => t.Rect.X)
+            .Select(t => $"{t.Text}\t{(int)t.Rect.X},{(int)t.Rect.Y},{(int)t.Rect.Width},{(int)t.Rect.Height}"));
     }
 
     private static async Task<OcrResult> RunOcrAsync(OcrEngine engine, Bitmap bitmap)

@@ -3,6 +3,33 @@ using DouyinPcRemote;
 
 Console.OutputEncoding = Encoding.UTF8;
 
+if (args.Length > 0 && args[0] == "--ocr-rail")
+{
+    DouyinController probeController = new(new RemoteSettings());
+    TargetWindow? probe = probeController.FindDouyinWindow();
+    if (probe == null)
+    {
+        Console.WriteLine("TARGET NOT FOUND");
+        return 2;
+    }
+    foreach (string action in new[] { "LIKE", "COMMENT", "FAVORITE" })
+    {
+        bool found = DouyinOcrLocator.TryLocateReaction(probe.Handle, action, 1.0, out System.Drawing.Point p);
+        Console.WriteLine($"LOCATE {action}: {found} {p.X},{p.Y}");
+    }
+    Console.WriteLine(DouyinOcrLocator.DumpRightRailTokens(probe.Handle));
+    List<DouyinOcrLocator.OcrToken>? narrow = DouyinOcrLocator.ReadClientRegionTokens(
+        probe.Handle, new System.Drawing.Rectangle(1780, 300, 140, 700));
+    if (narrow != null)
+    {
+        foreach (DouyinOcrLocator.OcrToken token in narrow.OrderBy(t => t.Rect.Y))
+        {
+            Console.WriteLine($"NARROW {token.Text}\t{token.Rect.X:0},{token.Rect.Y:0},{token.Rect.Width:0},{token.Rect.Height:0}");
+        }
+    }
+    return 0;
+}
+
 if (args.Length > 0 && args[0] == "--find-douyin")
 {
     List<string> targets = DouyinLauncher.DiscoverLaunchTargets();
@@ -169,6 +196,9 @@ Check(Protocol.TryNormalize("TOGGLE_COMMENT", out RemoteCommand tc) && tc.WireNa
     "comment toggle command");
 Check(Protocol.TryNormalize("TOGGLE_FAVORITE", out RemoteCommand tf) && tf.WireName == "TOGGLE_FAVORITE",
     "favorite toggle command");
+Check(Protocol.TryNormalize("TOGGLE_DANMAKU", out RemoteCommand td) && td.WireName == "TOGGLE_DANMAKU" &&
+      Protocol.TryNormalize("DANMAKU", out RemoteCommand tdAlias) && tdAlias.WireName == "TOGGLE_DANMAKU",
+    "danmaku toggle command and alias");
 
 Console.WriteLine($"RESULT passed={passed} failed={failed}");
 return failed == 0 ? 0 : 1;

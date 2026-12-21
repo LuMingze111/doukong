@@ -34,6 +34,7 @@ public static class Protocol
             ["TOGGLE_LIKE"] = new("TOGGLE_LIKE", "点赞 / 取消点赞"),
             ["TOGGLE_COMMENT"] = new("TOGGLE_COMMENT", "评论 / 关闭评论区"),
             ["TOGGLE_FAVORITE"] = new("TOGGLE_FAVORITE", "收藏 / 取消收藏"),
+            ["TOGGLE_DANMAKU"] = new("TOGGLE_DANMAKU", "弹幕（开 / 关）"),
             ["VOLUME_UP"] = new("VOLUME_UP", "音量 +"),
             ["VOLUME_DOWN"] = new("VOLUME_DOWN", "音量 −"),
             ["WINDOW_MINIMIZE"] = new("WINDOW_MINIMIZE", "最小化抖音"),
@@ -52,6 +53,7 @@ public static class Protocol
             ["LIKE"] = "TOGGLE_LIKE",
             ["COMMENT"] = "TOGGLE_COMMENT",
             ["FAVORITE"] = "TOGGLE_FAVORITE",
+            ["DANMAKU"] = "TOGGLE_DANMAKU",
             ["HOME"] = "FEATURED",
             ["FULLSCREEN"] = "WINDOW_FULLSCREEN",
         };

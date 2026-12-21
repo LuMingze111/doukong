@@ -476,7 +476,7 @@ public class MainActivity extends AppCompatActivity {
         volumeRow.addView(makeVolumeButton("音量 +", "VOLUME_UP", false));
         volumeRow.addView(makeVolumeButton("音量 −", "VOLUME_DOWN", true));
 
-        // Row 4: like / comments / favorite. Each press toggles the same Douyin action.
+        // Row 4: like / comments / favorite / danmaku. Each press toggles the same Douyin action.
         LinearLayout socialRow = new LinearLayout(this);
         socialRow.setOrientation(LinearLayout.HORIZONTAL);
         socialRow.setBaselineAligned(false);
@@ -490,6 +490,8 @@ public class MainActivity extends AppCompatActivity {
                 "TOGGLE_COMMENT", true));
         socialRow.addView(makeSocialButton("收藏", R.drawable.ic_favorite, "#FFD166",
                 "TOGGLE_FAVORITE", true));
+        socialRow.addView(makeSocialButton("弹幕", R.drawable.ic_danmaku, "#B59CFF",
+                "TOGGLE_DANMAKU", true));
     }
 
     private MaterialCardView makeSocialButton(String label, int iconRes, String color,
@@ -1247,6 +1249,8 @@ public class MainActivity extends AppCompatActivity {
                 return "评论 / 关闭评论区";
             case "TOGGLE_FAVORITE":
                 return "收藏 / 取消收藏";
+            case "TOGGLE_DANMAKU":
+                return "弹幕（开 / 关）";
             case "VOLUME_UP":
                 return "音量 +";
             case "VOLUME_DOWN":
@@ -1457,9 +1461,10 @@ public class MainActivity extends AppCompatActivity {
                 + "3  电脑端点击「查找并连接手机」，选择这台手机。"
                 + "连接成功后，两端都会显示已连接。\n\n"
                 + "连接后：「播放控制」最上方是醒目的「播放 / 暂停」，右边是倍速按钮；"
-                + "下面是「上一个视频」「下一个视频」、音量 − / + 和「点赞 / 评论 / 收藏」。\n\n"
-                + "「点赞」「评论」「收藏」点一下执行或打开，再点一下取消或关闭："
-                + "点赞切换喜欢状态，评论打开或关闭评论区，收藏添加或取消收藏。\n\n"
+                + "下面是「上一个视频」「下一个视频」、音量 − / + 和「点赞 / 评论 / 收藏 / 弹幕」。\n\n"
+                + "「点赞」「评论」「收藏」「弹幕」由电脑识别抖音界面上的对应按钮后点击，不再模拟快捷键。"
+                + "点一下执行或打开，再点一下取消或关闭：点赞切换喜欢状态，评论打开或关闭评论区，"
+                + "收藏添加或取消收藏，弹幕切换弹幕的显示与关闭。\n\n"
                 + "「精选、推荐、消息、关注、朋友、我的」会直达抖音电脑版对应页面。\n\n"
                 + "「窗口全屏」点一下进入，再点一下退出；它是抖音的窗口内全屏，"
                 + "不是“进入全屏”。「窗口控制」里有最小化、最大化、关闭抖音和启动抖音。\n\n"

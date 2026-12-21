@@ -1,4 +1,4 @@
-# 抖控蓝牙协议 v1（应用 1.6.0）
+# 抖控蓝牙协议 v1（应用 1.7.0）
 
 本文档描述 **Android 手机端（RFCOMM / SPP 服务端）** 与 **Windows 电脑端（RFCOMM / SPP 客户端）** 的连接方式、应用层协议（1.5 扩展含全局鼠标），以及 1.3 起的 OCR 自动定位机制。
 
@@ -66,11 +66,12 @@
 | `MINE` | 我的 | OCR 找左侧栏「我的」并点击；失败用 `MineX/Y` |
 | `WINDOW_FULLSCREEN` | 窗口全屏 | 点击视频工具栏倒数第二个图标「窗口全屏」；同一图标再点退出（不是最右侧“进入全屏”） |
 | `TOGGLE_PLAY` | 播放 / 暂停 | 向抖音窗口发送空格键（`keybd_event`） |
-| `TOGGLE_LIKE` | 点赞 / 取消点赞 | 向抖音窗口发送 Z 键（带扫描码）；每次执行切换喜欢状态 |
-| `TOGGLE_COMMENT` | 评论 / 关闭评论区 | 发送 X 键（带扫描码）；每次执行在打开评论区和关闭评论区之间切换 |
-| `TOGGLE_FAVORITE` | 收藏 / 取消收藏 | 发送 C 键（带扫描码）；每次执行切换收藏状态 |
+| `TOGGLE_LIKE` | 点赞 / 取消点赞 | 用 Windows OCR 读取右侧点赞计数并推算其上方图标，移动鼠标点击；不再发送快捷键；每次执行切换喜欢状态 |
+| `TOGGLE_COMMENT` | 评论 / 关闭评论区 | OCR 定位右侧评论图标并点击；评论区展开后右侧栏会左移，仍按当前界面重新定位；不再发送 X 键 |
+| `TOGGLE_FAVORITE` | 收藏 / 取消收藏 | OCR 定位右侧收藏图标并点击；不再发送 C 键；每次执行切换收藏状态 |
+| `TOGGLE_DANMAKU` / `DANMAKU` | 弹幕（收藏后） | OCR 找底部左侧第一个「弹」开关图标并点击；避开右侧的弹幕设置图标；不再发送 B 键；每次执行切换弹幕显示/关闭 |
 | `SET_SPEED <倍率>` | 倍速菜单选中的值 | 只接受 `0.75/1.0/1.25/1.5/1.75/2.0/3.0`；OCR 找底部倍速按钮→点击→OCR 找该倍率选项→点击；回 `OK SET_SPEED` |
-| `VOLUME_UP` / `VOLUME_DOWN` | 音量 + / 音量 − | 发送 Windows 媒体音量加/减键（`VK_VOLUME_UP 0xAF` / `VK_VOLUME_DOWN 0xAE`），调整电脑系统音量 |
+| `VOLUME_UP` / `VOLUME_DOWN` | 音量 + / 音量 − | 以 `KEYEVENTF_EXTENDEDKEY` 发送标准 Windows 扩展媒体键（`VK_VOLUME_UP 0xAF` / `VK_VOLUME_DOWN 0xAE`，扫描码 0），调整电脑系统音量，不会把音量键误当作 B/C 字母键 |
 | `WINDOW_MINIMIZE` | 窗口控制 → 最小化 | `ShowWindow(SW_MINIMIZE)` |
 | `WINDOW_MAXIMIZE` | 窗口控制 → 最大化 | 先激活/恢复，再 `ShowWindow(SW_MAXIMIZE)` |
 | `WINDOW_CLOSE` | 窗口控制 → 关闭抖音 | `PostMessage(WM_CLOSE)`，等同点击抖音窗口关闭按钮；抖音可能最小化到托盘，不会强制杀进程 |
@@ -81,9 +82,11 @@
 | `MOUSE_DOWN left` / `right`、`MOUSE_UP left` / `right` | 按住 / 松开（拖动） | 维护按键状态；断开或关闭窗口自动补 `UP` |
 | `MOUSE_STATUS` | 查询状态 | 1.5.1 起电脑端始终回 `OK MOUSE_STATUS` |
 
-兼容别名（电脑端解析，方便调试 / 旧调用）：`NEXT → SWIPE_UP`、`PREV → SWIPE_DOWN`、`HOME → FEATURED`、`PLAY → TOGGLE_PLAY`、`LIKE → TOGGLE_LIKE`、`COMMENT → TOGGLE_COMMENT`、`FAVORITE → TOGGLE_FAVORITE`、`FULLSCREEN → WINDOW_FULLSCREEN`。
+兼容别名（电脑端解析，方便调试 / 旧调用）：`NEXT → SWIPE_UP`、`PREV → SWIPE_DOWN`、`HOME → FEATURED`、`PLAY → TOGGLE_PLAY`、`LIKE → TOGGLE_LIKE`、`COMMENT → TOGGLE_COMMENT`、`FAVORITE → TOGGLE_FAVORITE`、`DANMAKU → TOGGLE_DANMAKU`、`FULLSCREEN → WINDOW_FULLSCREEN`。
 
-> **快捷键依赖警告：** `TOGGLE_PLAY`、`TOGGLE_LIKE`、`TOGGLE_COMMENT`、`TOGGLE_FAVORITE` 通过模拟键盘实现，默认分别发送抖音的 `Space`、`Z`、`X`、`C` 快捷键（`keybd_event`，带硬件扫描码）。如果用户在抖音里修改了这些快捷键，或不同版本/平台的默认快捷键不同，相应按钮可能失效或误触发其它操作。其它指令使用鼠标/滚轮、OCR 点击、Win32 窗口接口或全局鼠标注入，不依赖抖音快捷键。
+> **快捷键依赖说明：** 1.7.0 起点赞、评论、收藏、弹幕均改为 OCR 定位界面按钮后鼠标点击，不再依赖 `Z / X / C / B` 快捷键。目前只有「播放 / 暂停」仍发送抖音默认 `Space`；如果用户在抖音里修改了这个快捷键，它可能失效。接口调用方式变化不影响线协议命令名。
+
+> **窗口全屏快捷操作：** `FEATURED / RECOMMEND / MESSAGES / FOLLOWING / FRIENDS / MINE` 会先检查左侧栏（推荐文字）是否可见；不可见时（窗口内全屏）发送一次或两次 `Esc` 退出全屏，等界面恢复后重新 OCR 定位并点击。仍然找不到就返回明确错误，不再把普通窗口的兜底坐标用于全屏画面。全屏下的快捷操作会保持普通窗口状态，不会自动重新进入全屏。
 
 `SET_SPEED` 是唯一带参数的命令，参数与命令名用空格分隔，例如 `SET_SPEED 1.5`；非法值（如 2.5、缺少参数）会被电脑端判为未知/无效指令。
 
@@ -199,7 +202,7 @@ OCR 是确定性不强的小模型：偶发漏检（例如一个小标签没被�
 
 ## 可调设置
 
-`%LOCALAPPDATA%\DouyinBtRemote\settings.json`（1.6.0；不再有全局鼠标开关字段）：
+`%LOCALAPPDATA%\DouyinBtRemote\settings.json`（1.7.0；不再有全局鼠标开关字段）：
 
 ```json
 {
@@ -207,6 +210,7 @@ OCR 是确定性不强的小模型：偶发漏检（例如一个小标签没被�
   "RecommendX": 86, "RecommendY": 138,
   "MessagesRightOffset": 281, "MessagesY": 41,
   "WindowFullscreenRightOffset": 78, "WindowFullscreenBottomOffset": 32,
+  "DanmakuX": 170, "DanmakuBottomOffset": 20,
   "SpeedButtonRightOffset": 208, "SpeedButtonBottomOffset": 19,
   "FollowingX": 86, "FollowingY": 243,
   "FriendsX": 86, "FriendsY": 285,
@@ -226,7 +230,7 @@ OCR 是确定性不强的小模型：偶发漏检（例如一个小标签没被�
 ## 调试
 
 ```powershell
-# 49 项协议 / 配置检查
+# 50 项协议 / 配置检查
 pc\DouyinPcRemote.Tests\bin\Release\net8.0-windows10.0.19041.0\DouyinPcRemote.Tests.exe
 
 # 列出 Windows 已配对蓝牙设备

@@ -11,12 +11,15 @@
     <AssemblyName>DouyinPcRemote</AssemblyName>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
-    <Version>1.6.0</Version>
+    <Version>1.7.0</Version>
     <Product>抖控 · 电脑端</Product>
     <Company>DouyinRemote</Company>
-    <AssemblyVersion>1.6.0.0</AssemblyVersion>
-    <FileVersion>1.6.0.0</FileVersion>
+    <AssemblyVersion>1.7.0.0</AssemblyVersion>
+    <FileVersion>1.7.0.0</FileVersion>
     <SatelliteResourceLanguages>zh-Hans</SatelliteResourceLanguages>
     <DebugType>embedded</DebugType>
   </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="DouyinPcRemote.Tests" />
+  </ItemGroup>
 </Project>

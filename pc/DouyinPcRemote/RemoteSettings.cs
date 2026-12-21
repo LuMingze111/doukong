@@ -20,6 +20,9 @@ public sealed class RemoteSettings
     /// <summary>Bottom-right "窗口全屏" button, measured from the client area's right/bottom edges.</summary>
     public int WindowFullscreenRightOffset { get; set; } = 78;
     public int WindowFullscreenBottomOffset { get; set; } = 32;
+    /// <summary>Bottom-left danmaku toggle fallback when OCR misses the “弹” icon.</summary>
+    public int DanmakuX { get; set; } = 170;
+    public int DanmakuBottomOffset { get; set; } = 20;
     /// <summary>Bottom-right speed button ("1.0x" / "倍速") fallback when OCR misses it.</summary>
     public int SpeedButtonRightOffset { get; set; } = 208;
     public int SpeedButtonBottomOffset { get; set; } = 19;
@@ -136,6 +139,8 @@ public static class SettingsStore
         s.MessagesY = Math.Max(0, s.MessagesY);
         s.WindowFullscreenRightOffset = Math.Max(0, s.WindowFullscreenRightOffset);
         s.WindowFullscreenBottomOffset = Math.Max(0, s.WindowFullscreenBottomOffset);
+        s.DanmakuX = Math.Max(0, s.DanmakuX);
+        s.DanmakuBottomOffset = Math.Max(0, s.DanmakuBottomOffset);
         s.SpeedButtonRightOffset = Math.Max(0, s.SpeedButtonRightOffset);
         s.SpeedButtonBottomOffset = Math.Max(0, s.SpeedButtonBottomOffset);
     }

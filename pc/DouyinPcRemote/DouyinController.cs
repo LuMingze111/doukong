@@ -331,19 +331,16 @@ public sealed class DouyinController
                 Thread.Sleep(_settings.ActionDelayMs);
                 break;
             case "TOGGLE_LIKE":
-                TapKey(0x5A); // Douyin default shortcut Z: like / unlike.
-                Thread.Sleep(_settings.ActionDelayMs);
-                AppLog.Write("发送 Z 键：点赞 / 取消点赞");
+                ClickReaction(target, "LIKE", "点赞");
                 break;
             case "TOGGLE_COMMENT":
-                TapKey(0x58); // Douyin default shortcut X: open / close comments.
-                Thread.Sleep(_settings.ActionDelayMs);
-                AppLog.Write("发送 X 键：打开 / 关闭评论区");
+                ClickReaction(target, "COMMENT", "评论");
                 break;
             case "TOGGLE_FAVORITE":
-                TapKey(0x43); // Douyin default shortcut C: favorite / unfavorite.
-                Thread.Sleep(_settings.ActionDelayMs);
-                AppLog.Write("发送 C 键：收藏 / 取消收藏");
+                ClickReaction(target, "FAVORITE", "收藏");
+                break;
+            case "TOGGLE_DANMAKU":
+                ClickDanmakuToggle(target);
                 break;
             case "VOLUME_UP":
                 TapKey(0xAF); // Windows media volume up key.
@@ -464,10 +461,68 @@ public sealed class DouyinController
         }
     }
 
+    private void ClickReaction(TargetWindow target, string action, string label)
+    {
+        double scale = GetScale(target.Handle);
+        Thread.Sleep(100);
+        if (!DouyinOcrLocator.TryLocateReaction(target.Handle, action, scale, out Point located))
+        {
+            throw new RemoteActionException(
+                $"没有在右侧识别到「{label}」按钮，请确认抖音正在显示视频且窗口没有被遮挡，然后重试");
+        }
+        AppLog.Write($"OCR 定位右侧「{label}」按钮：client=({located.X},{located.Y})");
+        ClickClientAt(target, located.X, located.Y);
+        Thread.Sleep(_settings.ActionDelayMs);
+    }
+
+    private void ClickDanmakuToggle(TargetWindow target)
+    {
+        double scale = GetScale(target.Handle);
+        Thread.Sleep(100);
+        Native.GetClientRect(target.Handle, out Native.RECT client);
+        Point point;
+        if (DouyinOcrLocator.TryLocateDanmakuToggle(target.Handle, scale, out Point located))
+        {
+            point = located;
+            AppLog.Write($"OCR 定位弹幕开关：client=({located.X},{located.Y})");
+        }
+        else
+        {
+            point = new Point(
+                (int)Math.Round(_settings.DanmakuX * scale),
+                client.Bottom - client.Top - (int)Math.Round(_settings.DanmakuBottomOffset * scale));
+            AppLog.Write($"OCR 未定位弹幕开关，使用 settings.json 校准坐标：client=({point.X},{point.Y})");
+        }
+        ClickClientAt(target, point.X, point.Y);
+        Thread.Sleep(_settings.ActionDelayMs);
+    }
+
     private void ClickNavigation(TargetWindow target, string action)
     {
         double scale = GetScale(target.Handle);
-        if (DouyinOcrLocator.TryLocate(target.Handle, action, scale, out Point located))
+        Point located;
+        // The left sidebar is the reliable indicator of normal-window layout. In
+        // window-fullscreen mode it is absent, so exit fullscreen first (Esc is the
+        // standard in-window-fullscreen exit key, independent of custom hotkeys).
+        bool sidebarVisible = DouyinOcrLocator.TryLocate(target.Handle, "RECOMMEND", scale, out Point recommendPoint);
+        for (int attempt = 0; attempt < 2 && !sidebarVisible; attempt++)
+        {
+            AppLog.Write($"快捷导航 {action}：左侧栏不可见（可能是窗口全屏），发送 Esc 退出后重试");
+            TapKey(0x1B);
+            Thread.Sleep(500);
+            sidebarVisible = DouyinOcrLocator.TryLocate(target.Handle, "RECOMMEND", scale, out recommendPoint);
+        }
+        if (!sidebarVisible)
+        {
+            throw new RemoteActionException("未识别到左侧导航栏；已尝试退出窗口全屏，请手动退出全屏后重试");
+        }
+        if (action == "RECOMMEND")
+        {
+            AppLog.Write($"OCR 自动定位 RECOMMEND：client=({recommendPoint.X},{recommendPoint.Y})");
+            ClickClientAt(target, recommendPoint.X, recommendPoint.Y);
+            return;
+        }
+        if (DouyinOcrLocator.TryLocate(target.Handle, action, scale, out located))
         {
             AppLog.Write($"OCR 自动定位 {action}：client=({located.X},{located.Y})");
             ClickClientAt(target, located.X, located.Y);
@@ -484,10 +539,6 @@ public sealed class DouyinController
             case "FEATURED":
                 x = (int)Math.Round(_settings.HomeX * scale);
                 y = (int)Math.Round(_settings.HomeY * scale);
-                break;
-            case "RECOMMEND":
-                x = (int)Math.Round(_settings.RecommendX * scale);
-                y = (int)Math.Round(_settings.RecommendY * scale);
                 break;
             case "MESSAGES":
                 x = width - (int)Math.Round(_settings.MessagesRightOffset * scale);
@@ -777,6 +828,7 @@ internal static class Native
     private const uint MOUSEEVENTF_RIGHTDOWN = 0x0008;
     private const uint MOUSEEVENTF_RIGHTUP = 0x0010;
     private const uint MOUSEEVENTF_WHEEL = 0x0800;
+    private const uint KEYEVENTF_EXTENDEDKEY = 0x0001;
     private const uint KEYEVENTF_KEYUP = 0x0002;
 
     [DllImport("user32.dll")]
@@ -947,7 +999,21 @@ internal static class Native
         // Chromium/Douyin ignores virtual-key-only SendInput records on some systems
         // when no scan code is present. Provide both virtual-key and hardware scan code
         // so letter shortcuts (Z / X / C) work in the Chromium-based Douyin window.
-        uint scan = MapVirtualKey(virtualKey, 0);
-        keybd_event((byte)virtualKey, (byte)scan, keyUp ? KEYEVENTF_KEYUP : 0, UIntPtr.Zero);
+        uint flags = keyUp ? KEYEVENTF_KEYUP : 0;
+        uint scan;
+        if (virtualKey is 0xAE or 0xAF)
+        {
+            // VK_VOLUME_DOWN / VK_VOLUME_UP are extended keys. Without the extended-key
+            // flag their scan codes (0x2E / 0x30) are interpreted as C / B, which would
+            // trigger Douyin's favorite / danmaku shortcuts. Send media keys as proper
+            // extended keys with scan code 0 so they only change Windows system volume.
+            scan = 0;
+            flags |= KEYEVENTF_EXTENDEDKEY;
+        }
+        else
+        {
+            scan = MapVirtualKey(virtualKey, 0);
+        }
+        keybd_event((byte)virtualKey, (byte)scan, flags, UIntPtr.Zero);
     }
 }
