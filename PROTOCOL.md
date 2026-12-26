@@ -1,4 +1,4 @@
-# 抖控蓝牙协议 v1（应用 1.8.1）
+# 抖控蓝牙协议 v1（应用 1.9.0）
 
 本文档描述 **Android 手机端（RFCOMM / SPP 服务端）** 与 **Windows 电脑端（RFCOMM / SPP 客户端）** 的连接方式、应用层协议（1.5 扩展含全局鼠标），以及 1.8.0 起的 UIA 控件定位机制。
 
@@ -56,7 +56,7 @@
 
 | 指令 | 手机按钮 | 电脑端动作 |
 | --- | --- | --- |
-| `SWIPE_UP` | 下一个视频（只点按；1.4 已移除滑动触发） | 激活抖音，鼠标放入内容安全区，滚轮 `WHEEL_DELTA = -120`，下一格 |
+| `SWIPE_UP` | 下一个视频（只点按；1.4 已移除滑动触发） | UIA 找当前可见视频区域中心，滚轮 `WHEEL_DELTA = -120`，下一格 |
 | `SWIPE_DOWN` | 上一个视频（只点按） | 同上，`WHEEL_DELTA = +120`，上一格 |
 | `FEATURED` | 精选 | UIA 找左侧栏超链接「精选」或「首页」并点击其中心 |
 | `RECOMMEND` | 推荐 | UIA 找左侧栏超链接「推荐」并点击；它也是侧栏是否可见的判断锚点 |
@@ -65,12 +65,12 @@
 | `FRIENDS` | 朋友 | UIA 找左侧栏超链接「朋友」并点击（允许名称后带未读数） |
 | `MINE` | 我的 | UIA 找左侧栏超链接「我的」并点击 |
 | `WINDOW_FULLSCREEN` | 窗口全屏 | UIA 找当前可见的 `xgplayer-page-full-screen` 控件中心并点击；消息面板打开、工具栏左移后也能定位；同一图标再点退出 |
-| `TOGGLE_PLAY` | 播放 / 暂停 | 向抖音窗口发送空格键（`keybd_event`） |
+| `TOGGLE_PLAY` | 播放 / 暂停 | UIA 找当前可见的 `xgplayer-play` 控件中心并点击；不再发送空格 |
 | `TOGGLE_LIKE` | 点赞 / 取消点赞 | UIA 读取右侧计数文本列，找对应按钮容器并点击；不发送 Z 键 |
 | `TOGGLE_COMMENT` | 评论 / 关闭评论区 | UIA 读取右侧计数文本列，找评论按钮；评论区展开、侧栏左移后仍按当前控件定位；不发送 X 键 |
 | `TOGGLE_FAVORITE` | 收藏 / 取消收藏 | UIA 读取右侧计数文本列，找收藏按钮；不发送 C 键 |
 | `TOGGLE_DANMAKU` / `DANMAKU` | 弹幕（收藏后） | UIA 在 `danmakuContainer` 内取最左侧小图标（弹幕开关），避开右侧设置图标；不发送 B 键 |
-| `SET_SPEED <倍率>` | 倍速菜单选中的值 | 只接受 `0.75/1.0/1.25/1.5/1.75/2.0/3.0`；OCR 找底部倍速按钮→点击→OCR 找该倍率选项→点击；回 `OK SET_SPEED` |
+| `SET_SPEED <倍率>` | 倍速菜单选中的值 | 只接受 `0.75/1.0/1.25/1.5/1.75/2.0/3.0`；UIA 找 `xgplayer-playback-setting` 按钮→点击→UIA 找 `xgplayer-playratio-item` 中目标倍率选项→点击；回 `OK SET_SPEED` |
 | `VOLUME_UP` / `VOLUME_DOWN` | 音量 + / 音量 − | 通过 Windows Core Audio `IAudioEndpointVolume.VolumeStepUp/Down` 调整默认输出设备；成功回执带当前值，例如 `OK VOLUME_DOWN 电脑音量 42%`，手机反馈栏显示该详情 |
 | `WINDOW_MINIMIZE` | 窗口控制 → 最小化 | `ShowWindow(SW_MINIMIZE)` |
 | `WINDOW_MAXIMIZE` | 窗口控制 → 最大化 | 先激活/恢复，再 `ShowWindow(SW_MAXIMIZE)` |
@@ -84,7 +84,7 @@
 
 兼容别名：`NEXT → SWIPE_UP`、`PREV → SWIPE_DOWN`、`HOME → FEATURED`、`PLAY → TOGGLE_PLAY`、`LIKE → TOGGLE_LIKE`、`COMMENT → TOGGLE_COMMENT`、`FAVORITE → TOGGLE_FAVORITE`、`DANMAKU → TOGGLE_DANMAKU`、`FULLSCREEN → WINDOW_FULLSCREEN`。
 
-> **1.8.0 控件定位：** 六个快捷导航和点赞/评论/收藏/弹幕改用 Windows UI Automation：普通窗口通过超链接名称、右侧计数列和控件容器实时定位。窗口全屏时通过弹幕输入框的 UIA 位置判断左侧栏不可见（UI 树仍保留隐藏的侧栏链接），发送 Esc（最多两次）退出窗口全屏后重试；仍找不到则返回错误，不回退到旧坐标、不盲点。旧的 OCR 导航说明仅作为 1.5.2 及以前的历史行为保留。
+> **1.9.0 控件定位：** 六个快捷导航、点赞/评论/收藏/弹幕、窗口全屏、倍速、播放/暂停和滚轮视频落点全部改用 Windows UI Automation 实时控件位置。窗口全屏时通过弹幕输入框的 UIA 位置判断左侧栏不可见（UI 树仍保留隐藏的侧栏链接），发送 Esc（最多两次）退出窗口全屏后重试；仍找不到则返回错误，不回退到旧坐标、不盲点。旧的 OCR 说明仅作为 1.8.1 及以前的历史行为保留。
 
 `SET_SPEED` 是唯一带参数的命令，参数与命令名用空格分隔，例如 `SET_SPEED 1.5`；非法值（如 2.5、缺少参数）会被电脑端判为未知/无效指令。
 

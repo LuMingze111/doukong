@@ -331,8 +331,7 @@ public sealed class DouyinController
                 ClickWindowFullscreen(target);
                 break;
             case "TOGGLE_PLAY":
-                TapKey(0x20); // Space toggles playback while the Douyin window is active.
-                Thread.Sleep(_settings.ActionDelayMs);
+                ClickPlayPause(target);
                 break;
             case "TOGGLE_LIKE":
                 ClickReaction(target, "LIKE", "点赞");
@@ -390,75 +389,34 @@ public sealed class DouyinController
         {
             throw new RemoteActionException("倍速参数无效");
         }
-        double scale = GetScale(target.Handle);
-        Native.GetClientRect(target.Handle, out Native.RECT client);
-        int width = client.Right - client.Left;
-        int height = client.Bottom - client.Top;
-        Native.POINT origin = new(0, 0);
-        if (!Native.ClientToScreen(target.Handle, ref origin))
+        if (!DouyinUiaUi.TryLocateSpeedButton(target.Handle, out Point button))
         {
-            throw new RemoteActionException("无法定位抖音窗口");
+            throw new RemoteActionException("UIA 未找到倍速按钮，请确认抖音正在显示视频");
         }
+        AppLog.Write($"UIA 定位倍速按钮：client=({button.X},{button.Y})");
+        // The compact bottom-bar button may need a short hover before the click.
+        ClickClientAt(target, button.X, button.Y, 150);
 
-        Point button;
-        if (DouyinOcrLocator.TryFindSpeedButton(target.Handle, scale, out Point foundButton))
+        bool found = false;
+        Point option = Point.Empty;
+        for (int attempt = 0; attempt < 3 && !found; attempt++)
         {
-            button = foundButton;
-            AppLog.Write($"OCR 自动定位倍速按钮：client=({button.X},{button.Y})");
+            Thread.Sleep(attempt == 0 ? 360 : 240);
+            found = DouyinUiaUi.TryLocateSpeedOption(target.Handle, speed, out option);
         }
-        else
+        if (!found)
         {
-            button = new Point(
-                width - (int)Math.Round(_settings.SpeedButtonRightOffset * scale),
-                height - (int)Math.Round(_settings.SpeedButtonBottomOffset * scale));
-            AppLog.Write($"OCR 未定位倍速按钮，使用校准坐标：client=({button.X},{button.Y})");
-        }
-
-        bool restore = Native.GetCursorPos(out Native.POINT previous);
-        try
-        {
-            int bx = origin.X + button.X;
-            int by = origin.Y + button.Y;
-            if (!Native.SetCursorPos(bx, by))
+            // Close the popup (if it opened) by clicking the speed control again.
+            if (DouyinUiaUi.TryLocateSpeedButton(target.Handle, out Point close))
             {
-                throw new RemoteActionException("无法把鼠标移到倍速按钮");
+                try { ClickClientAt(target, close.X, close.Y); } catch { }
             }
-            // Douyin's compact bottom-bar labels need a short hover before the click.
-            Thread.Sleep(150);
-            Native.SendMouseClick(bx, by);
-            bool found = false;
-            bool menuOpen = false;
-            Point option = Point.Empty;
-            for (int attempt = 0; attempt < 3 && !found; attempt++)
-            {
-                Thread.Sleep(attempt == 0 ? 420 : 240);
-                found = DouyinOcrLocator.TryFindSpeedOption(target.Handle, scale, speed,
-                    button.X, button.Y, out option, out menuOpen);
-            }
-            if (!found)
-            {
-                // Close the popup (if any) by clicking the speed control again.
-                Native.SetCursorPos(bx, by);
-                Thread.Sleep(35);
-                Native.SendMouseClick(bx, by);
-                Thread.Sleep(100);
-                throw new RemoteActionException(menuOpen
-                    ? $"没有在倍速菜单里找到 {Protocol.FormatSpeed(speed)}，请重试"
-                    : "没有打开抖音的倍速菜单，请确认抖音正在显示视频后重试");
-            }
-
-            int ox = origin.X + option.X;
-            int oy = origin.Y + option.Y;
-            Native.SetCursorPos(ox, oy);
-            Thread.Sleep(35);
-            Native.SendMouseClick(ox, oy);
-            Thread.Sleep(_settings.ActionDelayMs);
-            AppLog.Write($"已将抖音倍速设为 {Protocol.FormatSpeed(speed)}（选项位置 client=({option.X},{option.Y})）");
+            throw new RemoteActionException(
+                $"没有在倍速菜单里找到 {Protocol.FormatSpeed(speed)}，请重试");
         }
-        finally
-        {
-            if (restore) Native.SetCursorPos(previous.X, previous.Y);
-        }
+        AppLog.Write($"UIA 定位倍速选项 {Protocol.FormatSpeed(speed)}：client=({option.X},{option.Y})");
+        ClickClientAt(target, option.X, option.Y);
+        AppLog.Write($"已将抖音倍速设为 {Protocol.FormatSpeed(speed)}（UIA）");
     }
 
     private void ClickNavigation(TargetWindow target, string action)
@@ -522,6 +480,16 @@ public sealed class DouyinController
         Thread.Sleep(_settings.ActionDelayMs);
     }
 
+    private void ClickPlayPause(TargetWindow target)
+    {
+        if (!DouyinUiaUi.TryLocatePlayPause(target.Handle, out Point located))
+        {
+            throw new RemoteActionException("UIA 未找到播放/暂停按钮，请确认抖音正在显示视频");
+        }
+        AppLog.Write($"UIA 定位播放/暂停按钮：client=({located.X},{located.Y})");
+        ClickClientAt(target, located.X, located.Y);
+    }
+
     private void ChangeVolume(bool up)
     {
         try
@@ -538,7 +506,7 @@ public sealed class DouyinController
 
     private int _lastVolumePercent;
 
-    private void ClickClientAt(TargetWindow target, int x, int y)
+    private void ClickClientAt(TargetWindow target, int x, int y, int hoverMs = 35)
     {
         Native.GetClientRect(target.Handle, out Native.RECT client);
         int width = client.Right - client.Left;
@@ -553,7 +521,7 @@ public sealed class DouyinController
             throw new RemoteActionException("无法定位抖音窗口");
         }
         AppLog.Write($"点击导航：client=({x},{y}) clientSize={width}x{height} screen=({origin.X + x},{origin.Y + y})");
-        ClickScreen(origin.X + x, origin.Y + y);
+        ClickScreen(origin.X + x, origin.Y + y, hoverMs);
     }
 
     private void ClickWindowFullscreen(TargetWindow target)
@@ -579,8 +547,12 @@ public sealed class DouyinController
 
         int width = client.Right - client.Left;
         int height = client.Bottom - client.Top;
-        int x = origin.X + (int)Math.Round(width * _settings.WheelXPercent);
-        int y = origin.Y + (int)Math.Round(height * _settings.WheelYPercent);
+        if (!DouyinUiaUi.TryLocateVideoAreaCenter(target.Handle, out Point videoCenter))
+        {
+            throw new RemoteActionException("UIA 未找到抖音视频区域，请确认抖音正在显示视频");
+        }
+        int x = origin.X + videoCenter.X;
+        int y = origin.Y + videoCenter.Y;
         if (x < origin.X || y < origin.Y || x >= origin.X + width || y >= origin.Y + height)
         {
             throw new RemoteActionException("抖音窗口尺寸不匹配，请先最大化抖音窗口");
@@ -603,7 +575,7 @@ public sealed class DouyinController
         }
     }
 
-    private void ClickScreen(int x, int y)
+    private void ClickScreen(int x, int y, int hoverMs = 35)
     {
         bool restore = Native.GetCursorPos(out Native.POINT previous);
         try
@@ -614,7 +586,7 @@ public sealed class DouyinController
                 AppLog.Write($"SetCursorPos({x},{y}) 失败，Win32 错误 {error}");
                 throw new RemoteActionException($"无法把鼠标移到抖音导航按钮（坐标 {x},{y}，错误 {error}）");
             }
-            Thread.Sleep(35);
+            Thread.Sleep(Math.Max(1, hoverMs));
             Native.SendMouseClick(x, y);
             Thread.Sleep(_settings.ActionDelayMs);
         }

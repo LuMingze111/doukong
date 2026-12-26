@@ -279,6 +279,153 @@ internal static class DouyinUiaUi
         return false;
     }
 
+    public static bool TryLocateSpeedButton(IntPtr hwnd, out Point clientPoint)
+    {
+        clientPoint = Point.Empty;
+        try
+        {
+            if (!TryGetClient(hwnd, out _, out POINT origin)) return false;
+            AutomationElement root = AutomationElement.FromHandle(hwnd);
+            foreach (AutomationElement element in root.FindAll(TreeScope.Descendants, Condition.TrueCondition))
+            {
+                try
+                {
+                    AutomationElement.AutomationElementInformation c = element.Current;
+                    if (c.IsOffscreen || (c.ClassName ?? "").IndexOf("xgplayer-playback-setting",
+                            StringComparison.OrdinalIgnoreCase) < 0) continue;
+                    RectangleF r = ToRectangle(c.BoundingRectangle);
+                    if (r.Width < 8 || r.Height < 8) continue;
+                    clientPoint = new Point(
+                        (int)Math.Round(r.X + r.Width / 2) - origin.X,
+                        (int)Math.Round(r.Y + r.Height / 2) - origin.Y);
+                    return true;
+                }
+                catch (ElementNotAvailableException) { }
+            }
+        }
+        catch (Exception ex)
+        {
+            AppLog.Write("UIA 倍速按钮读取失败：" + ex.Message);
+        }
+        return false;
+    }
+
+    public static bool TryLocateSpeedOption(IntPtr hwnd, double speed, out Point clientPoint)
+    {
+        clientPoint = Point.Empty;
+        try
+        {
+            if (!TryGetClient(hwnd, out _, out POINT origin)) return false;
+            AutomationElement root = AutomationElement.FromHandle(hwnd);
+            string wanted = Protocol.FormatSpeed(speed);
+            foreach (AutomationElement element in root.FindAll(TreeScope.Descendants, Condition.TrueCondition))
+            {
+                try
+                {
+                    AutomationElement.AutomationElementInformation c = element.Current;
+                    if (c.IsOffscreen || (c.ClassName ?? "").IndexOf("xgplayer-playratio-item",
+                            StringComparison.OrdinalIgnoreCase) < 0) continue;
+                    var texts = element.FindAll(TreeScope.Descendants,
+                        new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Text));
+                    var label = new System.Text.StringBuilder();
+                    foreach (AutomationElement text in texts)
+                    {
+                        try { label.Append((text.Current.Name ?? "").Trim()); }
+                        catch (ElementNotAvailableException) { }
+                    }
+                    if (!string.Equals(label.ToString().Replace(" ", ""), wanted,
+                            StringComparison.OrdinalIgnoreCase)) continue;
+                    RectangleF r = ToRectangle(c.BoundingRectangle);
+                    if (r.Width < 8 || r.Height < 8) continue;
+                    clientPoint = new Point(
+                        (int)Math.Round(r.X + r.Width / 2) - origin.X,
+                        (int)Math.Round(r.Y + r.Height / 2) - origin.Y);
+                    return true;
+                }
+                catch (ElementNotAvailableException) { }
+            }
+        }
+        catch (Exception ex)
+        {
+            AppLog.Write("UIA 倍速选项读取失败：" + ex.Message);
+        }
+        return false;
+    }
+
+    public static bool TryLocatePlayPause(IntPtr hwnd, out Point clientPoint)
+    {
+        clientPoint = Point.Empty;
+        try
+        {
+            if (!TryGetClient(hwnd, out Rectangle client, out POINT origin)) return false;
+            AutomationElement root = AutomationElement.FromHandle(hwnd);
+            foreach (AutomationElement element in root.FindAll(TreeScope.Descendants, Condition.TrueCondition))
+            {
+                try
+                {
+                    AutomationElement.AutomationElementInformation c = element.Current;
+                    if (c.IsOffscreen || !string.Equals(c.ClassName?.Trim(), "xgplayer-play",
+                            StringComparison.OrdinalIgnoreCase)) continue;
+                    RectangleF r = ToRectangle(c.BoundingRectangle);
+                    if (r.Width < 16 || r.Height < 16 || r.Width > 100 || r.Height > 100) continue;
+                    int cx = (int)Math.Round(r.X + r.Width / 2) - origin.X;
+                    int cy = (int)Math.Round(r.Y + r.Height / 2) - origin.Y;
+                    if (cx < 0 || cy < 0 || cx >= client.Width || cy >= client.Height) continue;
+                    clientPoint = new Point(cx, cy);
+                    return true;
+                }
+                catch (ElementNotAvailableException) { }
+            }
+        }
+        catch (Exception ex)
+        {
+            AppLog.Write("UIA 播放按钮读取失败：" + ex.Message);
+        }
+        return false;
+    }
+
+    public static bool TryLocateVideoAreaCenter(IntPtr hwnd, out Point clientPoint)
+    {
+        clientPoint = Point.Empty;
+        try
+        {
+            if (!TryGetClient(hwnd, out Rectangle client, out POINT origin)) return false;
+            AutomationElement root = AutomationElement.FromHandle(hwnd);
+            double bestArea = 0;
+            float bestX = 0, bestY = 0;
+            foreach (AutomationElement element in root.FindAll(TreeScope.Descendants, Condition.TrueCondition))
+            {
+                try
+                {
+                    AutomationElement.AutomationElementInformation c = element.Current;
+                    if (c.IsOffscreen) continue;
+                    string[] tokens = (c.ClassName ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                    if (!tokens.Contains("xgplayer")) continue;
+                    RectangleF r = ToRectangle(c.BoundingRectangle);
+                    if (r.Width < client.Width * 0.5f || r.Height < client.Height * 0.4f) continue;
+                    double area = (double)r.Width * r.Height;
+                    if (area <= bestArea) continue;
+                    float cx = r.X + r.Width / 2;
+                    float cy = r.Y + r.Height / 2;
+                    float localX = cx - origin.X, localY = cy - origin.Y;
+                    if (localX < 0 || localY < 0 || localX >= client.Width || localY >= client.Height) continue;
+                    bestArea = area;
+                    bestX = localX;
+                    bestY = localY;
+                }
+                catch (ElementNotAvailableException) { }
+            }
+            if (bestArea <= 0) return false;
+            clientPoint = new Point((int)Math.Round(bestX), (int)Math.Round(bestY));
+            return true;
+        }
+        catch (Exception ex)
+        {
+            AppLog.Write("UIA 视频区域读取失败：" + ex.Message);
+            return false;
+        }
+    }
+
     private static bool TryGetClient(IntPtr hwnd, out Rectangle client, out POINT origin)
     {
         if (!GetClientRect(hwnd, out RECT rc)) { client = Rectangle.Empty; origin = new POINT(); return false; }
