@@ -11,12 +11,23 @@
     <AssemblyName>DouyinPcRemote</AssemblyName>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
-    <Version>1.5.2</Version>
-    <Product>抖控 · 电脑端</Product>
+    <Version>1.8.0</Version>
+    <Product>抖控</Product>
     <Company>DouyinRemote</Company>
-    <AssemblyVersion>1.5.2.0</AssemblyVersion>
-    <FileVersion>1.5.2.0</FileVersion>
+    <AssemblyVersion>1.8.0.0</AssemblyVersion>
+    <FileVersion>1.8.0.0</FileVersion>
     <SatelliteResourceLanguages>zh-Hans</SatelliteResourceLanguages>
     <DebugType>embedded</DebugType>
   </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="$(NetCoreTargetingPackRoot)\..\shared\Microsoft.WindowsDesktop.App\*\UIAutomationClient.dll">
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="$(NetCoreTargetingPackRoot)\..\shared\Microsoft.WindowsDesktop.App\*\UIAutomationTypes.dll">
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="$(NetCoreTargetingPackRoot)\..\shared\Microsoft.WindowsDesktop.App\*\WindowsBase.dll">
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
 </Project>

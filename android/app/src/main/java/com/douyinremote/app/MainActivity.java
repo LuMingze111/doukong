@@ -475,6 +475,65 @@ public class MainActivity extends AppCompatActivity {
         container.addView(volumeRow, volumeRowParams);
         volumeRow.addView(makeVolumeButton("音量 +", "VOLUME_UP", false));
         volumeRow.addView(makeVolumeButton("音量 −", "VOLUME_DOWN", true));
+
+        // Row 4: like / comments / favorite / danmaku. Each press toggles the same Douyin action.
+        LinearLayout socialRow = new LinearLayout(this);
+        socialRow.setOrientation(LinearLayout.HORIZONTAL);
+        socialRow.setBaselineAligned(false);
+        LinearLayout.LayoutParams socialRowParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(50));
+        socialRowParams.topMargin = dp(10);
+        container.addView(socialRow, socialRowParams);
+        socialRow.addView(makeSocialButton("点赞", R.drawable.ic_like, "#FF7D91",
+                "TOGGLE_LIKE", false));
+        socialRow.addView(makeSocialButton("评论", R.drawable.ic_comment, "#6EB8FF",
+                "TOGGLE_COMMENT", true));
+        socialRow.addView(makeSocialButton("收藏", R.drawable.ic_favorite, "#FFD166",
+                "TOGGLE_FAVORITE", true));
+        socialRow.addView(makeSocialButton("弹幕", R.drawable.ic_danmaku, "#B59CFF",
+                "TOGGLE_DANMAKU", true));
+    }
+
+    private MaterialCardView makeSocialButton(String label, int iconRes, String color,
+                                               String action, boolean marginStart) {
+        MaterialCardView card = new MaterialCardView(this);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.MATCH_PARENT, 1f);
+        if (marginStart) params.setMarginStart(dp(8));
+        card.setLayoutParams(params);
+        card.setCardBackgroundColor(Color.parseColor("#20202E"));
+        card.setRadius(dp(18));
+        card.setStrokeColor(Color.parseColor("#343449"));
+        card.setStrokeWidth(dp(1));
+        card.setCardElevation(0f);
+        card.setClickable(true);
+        card.setFocusable(true);
+        card.setRippleColor(ColorStateList.valueOf((Color.parseColor(color) & 0x00FFFFFF) | 0x33000000));
+        card.setContentDescription(label + "，点按切换");
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.HORIZONTAL);
+        content.setGravity(Gravity.CENTER);
+        card.addView(content, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT));
+        ImageView icon = new ImageView(this);
+        icon.setImageResource(iconRes);
+        icon.setImageTintList(ColorStateList.valueOf(Color.parseColor(color)));
+        icon.setContentDescription(label);
+        content.addView(icon, new LinearLayout.LayoutParams(dp(22), dp(22)));
+        TextView text = new TextView(this);
+        text.setText(label);
+        text.setTextColor(Color.parseColor("#F6F6FB"));
+        text.setTextSize(14.5f);
+        text.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        LinearLayout.LayoutParams textParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        textParams.setMarginStart(dp(7));
+        content.addView(text, textParams);
+        card.setOnClickListener(v -> {
+            tap(v);
+            sendCommand(action);
+        });
+        return card;
     }
 
     private MaterialCardView makeSkipButton(String label, int iconRes, int circleRes,
@@ -1184,6 +1243,14 @@ public class MainActivity extends AppCompatActivity {
                 return "窗口全屏";
             case "TOGGLE_PLAY":
                 return "播放/暂停";
+            case "TOGGLE_LIKE":
+                return "点赞 / 取消点赞";
+            case "TOGGLE_COMMENT":
+                return "评论 / 关闭评论区";
+            case "TOGGLE_FAVORITE":
+                return "收藏 / 取消收藏";
+            case "TOGGLE_DANMAKU":
+                return "弹幕（开 / 关）";
             case "VOLUME_UP":
                 return "音量 +";
             case "VOLUME_DOWN":
@@ -1394,7 +1461,10 @@ public class MainActivity extends AppCompatActivity {
                 + "3  电脑端点击「查找并连接手机」，选择这台手机。"
                 + "连接成功后，两端都会显示已连接。\n\n"
                 + "连接后：「播放控制」最上方是醒目的「播放 / 暂停」，右边是倍速按钮；"
-                + "下面是「上一个视频」「下一个视频」和音量 − / +。\n\n"
+                + "下面是「上一个视频」「下一个视频」、音量 − / + 和「点赞 / 评论 / 收藏 / 弹幕」。\n\n"
+                + "「点赞」「评论」「收藏」「弹幕」由电脑识别抖音界面上的对应按钮后点击，不再模拟快捷键。"
+                + "点一下执行或打开，再点一下取消或关闭：点赞切换喜欢状态，评论打开或关闭评论区，"
+                + "收藏添加或取消收藏，弹幕切换弹幕的显示与关闭。\n\n"
                 + "「精选、推荐、消息、关注、朋友、我的」会直达抖音电脑版对应页面。\n\n"
                 + "「窗口全屏」点一下进入，再点一下退出；它是抖音的窗口内全屏，"
                 + "不是“进入全屏”。「窗口控制」里有最小化、最大化、关闭抖音和启动抖音。\n\n"
@@ -1403,7 +1473,7 @@ public class MainActivity extends AppCompatActivity {
                 + "电脑触控板：点手机顶部「电脑触控板」切换，连接后即可使用，不需要在电脑上另外开启。"
                 + "滑动触摸区移动鼠标；单指点按 = 左键，双指点按 = 右键，双指上下滑动 = 滚轮。"
                 + "下方按键可左键、右键、双击、滚轮；拖动先点「按住左键」，移动到位后再点「松开左键」。"
-                + "关闭开关、断开蓝牙或关闭电脑端窗口会自动松开按键。\n\n"
+                + "断开蓝牙或关闭电脑端窗口会自动松开按键。\n\n"
                 + "如果电脑端找不到手机：确认手机正停留在「等待电脑连接…」，手机蓝牙已打开；"
                 + "仍不行时，在电脑和手机上删除旧配对，保持手机等待状态，再从电脑重新配对。";
         new MaterialAlertDialogBuilder(this)

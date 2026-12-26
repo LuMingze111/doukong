@@ -1,0 +1,272 @@
+using System.Drawing;
+using System.Runtime.InteropServices;
+using System.Text.RegularExpressions;
+using System.Windows.Automation;
+
+namespace DouyinPcRemote;
+
+/// <summary>
+/// Reads Douyin's Chromium accessibility tree. Buttons are found by semantic name or
+/// by their stable position in the right-rail count column; no screenshot/OCR/DPI pixel
+/// guessing is involved. Coordinates returned are client coordinates for the current
+/// live control, so resize and DPI changes are handled automatically by UI Automation.
+/// </summary>
+internal static class DouyinUiaUi
+{
+    private sealed record Row(AutomationElement Element, RectangleF Rect)
+    {
+        public float CenterX => Rect.X + Rect.Width / 2;
+        public float CenterY => Rect.Y + Rect.Height / 2;
+    }
+
+    public static bool TryLocateNavigation(IntPtr hwnd, string action, out Point clientPoint)
+    {
+        clientPoint = Point.Empty;
+        try
+        {
+            if (!TryGetClient(hwnd, out Rectangle client, out POINT origin)) return false;
+            AutomationElement root = AutomationElement.FromHandle(hwnd);
+            foreach (AutomationElement element in root.FindAll(TreeScope.Descendants, Condition.TrueCondition))
+            {
+                try
+                {
+                    AutomationElement.AutomationElementInformation c = element.Current;
+                    if (c.IsOffscreen || !c.IsEnabled) continue;
+                    RectangleF r = ToRectangle(c.BoundingRectangle);
+                    if (r.Width < 4 || r.Height < 4) continue;
+                    float cx = r.X + r.Width / 2;
+                    float cy = r.Y + r.Height / 2;
+                    bool isMessage = action == "MESSAGES";
+                    if (isMessage)
+                    {
+                        if (c.ControlType != ControlType.ListItem && c.ControlType != ControlType.Hyperlink) continue;
+                        if (!Regex.IsMatch(c.Name ?? "", @"^消息\s*\d*$")) continue;
+                        if (cx < origin.X + client.Width * 0.65 || cy > origin.Y + client.Height * 0.18) continue;
+                    }
+                    else
+                    {
+                        if (c.ControlType != ControlType.Hyperlink) continue;
+                        if (!MatchesNavName(c.Name, action)) continue;
+                        if (cx < origin.X || cx > origin.X + client.Width * 0.25 ||
+                            cy < origin.Y || cy > origin.Y + client.Height * 0.55) continue;
+                    }
+                    int sx = (int)Math.Round(cx);
+                    int sy = (int)Math.Round(cy);
+                    clientPoint = new Point(sx - origin.X, sy - origin.Y);
+                    return true;
+                }
+                catch (ElementNotAvailableException) { }
+                catch (InvalidOperationException) { }
+            }
+        }
+        catch (Exception ex)
+        {
+            AppLog.Write("UIA 导航读取失败：" + ex.Message);
+        }
+        return false;
+    }
+
+    private static bool MatchesNavName(string? name, string action)
+    {
+        name ??= "";
+        return action switch
+        {
+            "FEATURED" => name is "精选" or "首页",
+            "RECOMMEND" => name == "推荐",
+            "FOLLOWING" => name == "关注",
+            "FRIENDS" => Regex.IsMatch(name, @"^朋友\s*\d*$"),
+            "MINE" => name == "我的",
+            _ => false,
+        };
+    }
+
+    /// <summary>
+    /// Douyin keeps hidden sidebar links in its UIA tree in window-fullscreen. The
+    /// danmaku input, however, moves left by the sidebar width when the sidebar is
+    /// hidden (normal: ~435 logical px from client left, fullscreen: ~275 at 100%).
+    /// Returns false when the page has no danmaku input to use as a marker.
+    /// </summary>
+    public static bool TryIsSidebarVisible(IntPtr hwnd, double dpiScale, out bool visible)
+    {
+        visible = false;
+        try
+        {
+            if (!TryGetClient(hwnd, out Rectangle client, out POINT origin)) return false;
+            AutomationElement root = AutomationElement.FromHandle(hwnd);
+            AutomationElement? edit = root.FindFirst(TreeScope.Descendants,
+                new PropertyCondition(AutomationElement.NameProperty, "发一条友好的弹幕吧"));
+            if (edit == null) return false;
+            AutomationElement.AutomationElementInformation c = edit.Current;
+            RectangleF r = ToRectangle(c.BoundingRectangle);
+            if (r.Width < 4 || r.Height < 4) return false;
+            visible = r.X - origin.X >= 350 * dpiScale;
+            return true;
+        }
+        catch (Exception ex)
+        {
+            AppLog.Write("UIA 状态读取失败：" + ex.Message);
+            return false;
+        }
+    }
+
+    public static bool TryLocateReaction(IntPtr hwnd, string action, out Point clientPoint)
+    {
+        clientPoint = Point.Empty;
+        int index = action switch { "LIKE" => 0, "COMMENT" => 1, "FAVORITE" => 2, _ => -1 };
+        if (index < 0) return false;
+        try
+        {
+            if (!TryGetClient(hwnd, out Rectangle client, out POINT origin)) return false;
+            AutomationElement root = AutomationElement.FromHandle(hwnd);
+            var rows = new List<Row>();
+            var textCondition = new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Text);
+            foreach (AutomationElement element in root.FindAll(TreeScope.Descendants, textCondition))
+            {
+                try
+                {
+                    AutomationElement.AutomationElementInformation c = element.Current;
+                    if (c.IsOffscreen || string.IsNullOrWhiteSpace(c.Name) ||
+                        !Regex.IsMatch(c.Name.Trim(), @"^\d[\d,\.]*万?$")) continue;
+                    RectangleF r = ToRectangle(c.BoundingRectangle);
+                    float cx = r.X + r.Width / 2;
+                    float cy = r.Y + r.Height / 2;
+                    if (r.Width < 4 || r.Width > 120 || r.Height < 4 || r.Height > 42) continue;
+                    if (cx < origin.X + client.Width * 0.45 || cx > origin.X + client.Width) continue;
+                    if (cy < origin.Y + client.Height * 0.24 || cy > origin.Y + client.Height * 0.93) continue;
+                    rows.Add(new Row(element, r));
+                }
+                catch (ElementNotAvailableException) { }
+                catch (InvalidOperationException) { }
+            }
+
+            var clusters = new List<List<Row>>();
+            foreach (Row row in rows.OrderBy(r => r.CenterX))
+            {
+                List<Row>? cluster = clusters.FirstOrDefault(c =>
+                    Math.Abs(c.Average(r => r.CenterX) - row.CenterX) <= 12);
+                if (cluster == null)
+                {
+                    cluster = new List<Row>();
+                    clusters.Add(cluster);
+                }
+                cluster.Add(row);
+            }
+            List<Row>? best = null;
+            foreach (List<Row> cluster in clusters)
+            {
+                List<Row> ys = cluster.OrderBy(r => r.CenterY).ToList();
+                for (int i = 0; i + 3 < ys.Count; i++)
+                {
+                    float g1 = ys[i + 1].CenterY - ys[i].CenterY;
+                    float g2 = ys[i + 2].CenterY - ys[i + 1].CenterY;
+                    float g3 = ys[i + 3].CenterY - ys[i + 2].CenterY;
+                    if (g1 < 30 || g2 < 30 || g3 < 30) continue;
+                    float max = Math.Max(g1, Math.Max(g2, g3));
+                    float min = Math.Min(g1, Math.Min(g2, g3));
+                    if (max - min <= max * 0.38f) { best = ys.GetRange(i, 4); break; }
+                }
+                if (best != null) break;
+            }
+            if (best == null) return false;
+
+            AutomationElement node = best[index].Element;
+            AutomationElement target = node;
+            for (int depth = 0; depth < 4; depth++)
+            {
+                AutomationElement? parent = TreeWalker.RawViewWalker.GetParent(node);
+                if (parent == null) break;
+                RectangleF pr = ToRectangle(parent.Current.BoundingRectangle);
+                if (pr.Width >= 24 && pr.Height >= 50 && pr.Height <= 140)
+                {
+                    target = parent;
+                    break;
+                }
+                node = parent;
+            }
+            RectangleF tr = ToRectangle(target.Current.BoundingRectangle);
+            if (tr.Width < 8 || tr.Height < 8) return false;
+            int sx = (int)Math.Round(tr.X + tr.Width / 2);
+            int sy = (int)Math.Round(tr.Y + tr.Height * 0.33f);
+            clientPoint = new Point(sx - origin.X, sy - origin.Y);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            AppLog.Write("UIA 互动按钮读取失败：" + ex.Message);
+            return false;
+        }
+    }
+
+    public static bool TryLocateDanmakuToggle(IntPtr hwnd, out Point clientPoint)
+    {
+        clientPoint = Point.Empty;
+        try
+        {
+            if (!TryGetClient(hwnd, out Rectangle client, out POINT origin)) return false;
+            AutomationElement root = AutomationElement.FromHandle(hwnd);
+            AutomationElement? container = null;
+            foreach (AutomationElement element in root.FindAll(TreeScope.Descendants, Condition.TrueCondition))
+            {
+                try
+                {
+                    AutomationElement.AutomationElementInformation c = element.Current;
+                    if (!c.IsOffscreen && (c.ClassName ?? "").Contains("danmakuContainer", StringComparison.OrdinalIgnoreCase))
+                    {
+                        container = element;
+                        break;
+                    }
+                }
+                catch (ElementNotAvailableException) { }
+            }
+            if (container == null) return false;
+            float bestX = float.MaxValue, bestY = 0;
+            foreach (AutomationElement element in container.FindAll(TreeScope.Descendants, Condition.TrueCondition))
+            {
+                try
+                {
+                    AutomationElement.AutomationElementInformation c = element.Current;
+                    if (c.IsOffscreen) continue;
+                    RectangleF r = ToRectangle(c.BoundingRectangle);
+                    if (r.Width < 16 || r.Width > 36 || r.Height < 16 || r.Height > 36) continue;
+                    float centerX = r.X + r.Width / 2;
+                    if (centerX < bestX)
+                    {
+                        bestX = centerX;
+                        bestY = r.Y + r.Height / 2;
+                    }
+                }
+                catch (ElementNotAvailableException) { }
+            }
+            if (bestX == float.MaxValue) return false;
+            clientPoint = new Point((int)Math.Round(bestX) - origin.X, (int)Math.Round(bestY) - origin.Y);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            AppLog.Write("UIA 弹幕开关读取失败：" + ex.Message);
+            return false;
+        }
+    }
+
+    private static bool TryGetClient(IntPtr hwnd, out Rectangle client, out POINT origin)
+    {
+        if (!GetClientRect(hwnd, out RECT rc)) { client = Rectangle.Empty; origin = new POINT(); return false; }
+        client = new Rectangle(0, 0, rc.Right - rc.Left, rc.Bottom - rc.Top);
+        origin = new POINT();
+        if (!ClientToScreen(hwnd, ref origin) || client.Width < 320 || client.Height < 240) return false;
+        return true;
+    }
+
+    private static RectangleF ToRectangle(dynamic r) =>
+        r.IsEmpty ? new RectangleF((float)r.X, (float)r.Y, 0, 0)
+            : new RectangleF((float)r.X, (float)r.Y, (float)r.Width, (float)r.Height);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct RECT { public int Left, Top, Right, Bottom; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct POINT { public int X, Y; }
+
+    [DllImport("user32.dll")] private static extern bool GetClientRect(IntPtr hWnd, out RECT rect);
+    [DllImport("user32.dll")] private static extern bool ClientToScreen(IntPtr hWnd, ref POINT point);
+}

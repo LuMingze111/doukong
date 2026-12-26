@@ -1,6 +1,6 @@
-# 抖控蓝牙协议 v1（应用 1.5.2）
+# 抖控蓝牙协议 v1（应用 1.8.0）
 
-本文档描述 **Android 手机端（RFCOMM / SPP 服务端）** 与 **Windows 电脑端（RFCOMM / SPP 客户端）** 的连接方式、应用层协议（1.5 扩展含全局鼠标），以及 1.3 起的 OCR 自动定位机制。
+本文档描述 **Android 手机端（RFCOMM / SPP 服务端）** 与 **Windows 电脑端（RFCOMM / SPP 客户端）** 的连接方式、应用层协议（1.5 扩展含全局鼠标），以及 1.8.0 起的 UIA 控件定位机制。
 
 实现位置：
 
@@ -58,16 +58,20 @@
 | --- | --- | --- |
 | `SWIPE_UP` | 下一个视频（只点按；1.4 已移除滑动触发） | 激活抖音，鼠标放入内容安全区，滚轮 `WHEEL_DELTA = -120`，下一格 |
 | `SWIPE_DOWN` | 上一个视频（只点按） | 同上，`WHEEL_DELTA = +120`，上一格 |
-| `FEATURED` | 精选 | OCR 找左侧栏「精选」或「首页」，点击文字中心；找不到时用 `HomeX/HomeY` 校准坐标 |
-| `RECOMMEND` | 推荐 | OCR 找左侧栏「推荐」并点击；失败用 `RecommendX/Y` |
-| `MESSAGES` | 消息 | OCR 找右上角「消息」并点击；失败用 `clientWidth - MessagesRightOffset, MessagesY` |
-| `FOLLOWING` | 关注 | OCR 找左侧栏「关注」并点击；失败用 `FollowingX/Y` |
-| `FRIENDS` | 朋友 | OCR 找左侧栏「朋友」并点击；失败用 `FriendsX/Y` |
-| `MINE` | 我的 | OCR 找左侧栏「我的」并点击；失败用 `MineX/Y` |
+| `FEATURED` | 精选 | UIA 找左侧栏超链接「精选」或「首页」并点击其中心 |
+| `RECOMMEND` | 推荐 | UIA 找左侧栏超链接「推荐」并点击；它也是侧栏是否可见的判断锚点 |
+| `MESSAGES` | 消息 | UIA 找右上角 ListItem「消息」并点击；不把消息当作开关 |
+| `FOLLOWING` | 关注 | UIA 找左侧栏超链接「关注」并点击 |
+| `FRIENDS` | 朋友 | UIA 找左侧栏超链接「朋友」并点击（允许名称后带未读数） |
+| `MINE` | 我的 | UIA 找左侧栏超链接「我的」并点击 |
 | `WINDOW_FULLSCREEN` | 窗口全屏 | 点击视频工具栏倒数第二个图标「窗口全屏」；同一图标再点退出（不是最右侧“进入全屏”） |
 | `TOGGLE_PLAY` | 播放 / 暂停 | 向抖音窗口发送空格键（`keybd_event`） |
+| `TOGGLE_LIKE` | 点赞 / 取消点赞 | UIA 读取右侧计数文本列，找对应按钮容器并点击；不发送 Z 键 |
+| `TOGGLE_COMMENT` | 评论 / 关闭评论区 | UIA 读取右侧计数文本列，找评论按钮；评论区展开、侧栏左移后仍按当前控件定位；不发送 X 键 |
+| `TOGGLE_FAVORITE` | 收藏 / 取消收藏 | UIA 读取右侧计数文本列，找收藏按钮；不发送 C 键 |
+| `TOGGLE_DANMAKU` / `DANMAKU` | 弹幕（收藏后） | UIA 在 `danmakuContainer` 内取最左侧小图标（弹幕开关），避开右侧设置图标；不发送 B 键 |
 | `SET_SPEED <倍率>` | 倍速菜单选中的值 | 只接受 `0.75/1.0/1.25/1.5/1.75/2.0/3.0`；OCR 找底部倍速按钮→点击→OCR 找该倍率选项→点击；回 `OK SET_SPEED` |
-| `VOLUME_UP` / `VOLUME_DOWN` | 音量 + / 音量 − | 发送 Windows 媒体音量加/减键（`VK_VOLUME_UP 0xAF` / `VK_VOLUME_DOWN 0xAE`），调整电脑系统音量 |
+| `VOLUME_UP` / `VOLUME_DOWN` | 音量 + / 音量 − | 通过 Windows Core Audio `IAudioEndpointVolume.VolumeStepUp/Down` 调整默认输出设备；不模拟键盘，不会误触收藏/弹幕 |
 | `WINDOW_MINIMIZE` | 窗口控制 → 最小化 | `ShowWindow(SW_MINIMIZE)` |
 | `WINDOW_MAXIMIZE` | 窗口控制 → 最大化 | 先激活/恢复，再 `ShowWindow(SW_MAXIMIZE)` |
 | `WINDOW_CLOSE` | 窗口控制 → 关闭抖音 | `PostMessage(WM_CLOSE)`，等同点击抖音窗口关闭按钮；抖音可能最小化到托盘，不会强制杀进程 |
@@ -78,7 +82,9 @@
 | `MOUSE_DOWN left` / `right`、`MOUSE_UP left` / `right` | 按住 / 松开（拖动） | 维护按键状态；断开或关闭窗口自动补 `UP` |
 | `MOUSE_STATUS` | 查询状态 | 1.5.1 起电脑端始终回 `OK MOUSE_STATUS` |
 
-兼容别名（电脑端解析，方便调试 / 旧调用）：`NEXT → SWIPE_UP`、`PREV → SWIPE_DOWN`、`HOME → FEATURED`、`PLAY → TOGGLE_PLAY`、`FULLSCREEN → WINDOW_FULLSCREEN`。
+兼容别名：`NEXT → SWIPE_UP`、`PREV → SWIPE_DOWN`、`HOME → FEATURED`、`PLAY → TOGGLE_PLAY`、`LIKE → TOGGLE_LIKE`、`COMMENT → TOGGLE_COMMENT`、`FAVORITE → TOGGLE_FAVORITE`、`DANMAKU → TOGGLE_DANMAKU`、`FULLSCREEN → WINDOW_FULLSCREEN`。
+
+> **1.8.0 控件定位：** 六个快捷导航和点赞/评论/收藏/弹幕改用 Windows UI Automation：普通窗口通过超链接名称、右侧计数列和控件容器实时定位。窗口全屏时通过弹幕输入框的 UIA 位置判断左侧栏不可见（UI 树仍保留隐藏的侧栏链接），发送 Esc（最多两次）退出窗口全屏后重试；仍找不到则返回错误，不回退到旧坐标、不盲点。旧的 OCR 导航说明仅作为 1.5.2 及以前的历史行为保留。
 
 `SET_SPEED` 是唯一带参数的命令，参数与命令名用空格分隔，例如 `SET_SPEED 1.5`；非法值（如 2.5、缺少参数）会被电脑端判为未知/无效指令。
 
@@ -112,7 +118,7 @@ ERR RM_UNKNOWN 未知指令
 4. 每次点击后恢复原来的鼠标光标位置，并写 `remote.log`。
 5. **窗口全屏点击**：客户区宽度 `W`、高度 `H`，基准物理坐标 `(W - round(WindowFullscreenRightOffset × dpiScale), H - round(WindowFullscreenBottomOffset × dpiScale))`。默认 `(78, 32)` 对应本机 1920×1032 客户区的 `(1842, 1000)`：即视频工具栏「窗口全屏」图标，紧挨最右侧“进入全屏”左边。点后抖音进入窗口内全屏；再发同一指令点击同一点退出。不会发送全屏快捷键 H，也不会点最右侧的“进入全屏”。
 
-## 1.3 的 OCR 自动定位
+## 1.3 的 OCR 自动定位（历史；1.8.0 起导航改用 UIA，仅倍速继续使用 OCR）
 
 `DouyinOcrLocator` 在电脑端每次执行六个导航动作之一时运行：
 
@@ -221,7 +227,7 @@ OCR 是确定性不强的小模型：偶发漏检（例如一个小标签没被�
 ## 调试
 
 ```powershell
-# 46 项协议 / 配置检查
+# 47 项协议 / 配置检查
 pc\DouyinPcRemote.Tests\bin\Release\net8.0-windows10.0.19041.0\DouyinPcRemote.Tests.exe
 
 # 列出 Windows 已配对蓝牙设备

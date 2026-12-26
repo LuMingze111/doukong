@@ -330,15 +330,23 @@ public sealed class DouyinController
                 TapKey(0x20); // Space toggles playback while the Douyin window is active.
                 Thread.Sleep(_settings.ActionDelayMs);
                 break;
+            case "TOGGLE_LIKE":
+                ClickReaction(target, "LIKE", "点赞");
+                break;
+            case "TOGGLE_COMMENT":
+                ClickReaction(target, "COMMENT", "评论");
+                break;
+            case "TOGGLE_FAVORITE":
+                ClickReaction(target, "FAVORITE", "收藏");
+                break;
+            case "TOGGLE_DANMAKU":
+                ClickDanmakuToggle(target);
+                break;
             case "VOLUME_UP":
-                TapKey(0xAF); // Windows media volume up key.
-                Thread.Sleep(_settings.ActionDelayMs);
-                AppLog.Write("发送系统音量 + 键");
+                ChangeVolume(true);
                 break;
             case "VOLUME_DOWN":
-                TapKey(0xAE); // Windows media volume down key.
-                Thread.Sleep(_settings.ActionDelayMs);
-                AppLog.Write("发送系统音量 − 键");
+                ChangeVolume(false);
                 break;
             case "SET_SPEED":
                 if (string.IsNullOrWhiteSpace(command.Argument))
@@ -451,49 +459,77 @@ public sealed class DouyinController
 
     private void ClickNavigation(TargetWindow target, string action)
     {
+        Point located;
         double scale = GetScale(target.Handle);
-        if (DouyinOcrLocator.TryLocate(target.Handle, action, scale, out Point located))
+        // Chromium keeps hidden sidebar links in the UIA tree during window-fullscreen.
+        // Its danmaku input shifts left when the sidebar is hidden. Use that layout
+        // marker from UIA, with OCR only as a fallback for pages without an input bar.
+        if (!DouyinUiaUi.TryIsSidebarVisible(target.Handle, scale, out bool sidebarVisible))
+            sidebarVisible = DouyinOcrLocator.TryLocate(target.Handle, "RECOMMEND", scale, out _);
+        for (int attempt = 0; attempt < 2 && !sidebarVisible; attempt++)
         {
-            AppLog.Write($"OCR 自动定位 {action}：client=({located.X},{located.Y})");
+            AppLog.Write($"UIA 快捷导航 {action}：左侧栏不可见，发送 Esc 退出窗口全屏后重试");
+            TapKey(0x1B);
+            Thread.Sleep(500);
+            if (!DouyinUiaUi.TryIsSidebarVisible(target.Handle, scale, out sidebarVisible))
+                sidebarVisible = DouyinOcrLocator.TryLocate(target.Handle, "RECOMMEND", scale, out _);
+        }
+        if (!sidebarVisible)
+        {
+            throw new RemoteActionException("UIA 未找到左侧导航控件；已尝试退出窗口全屏，请手动退出全屏后重试");
+        }
+        if (action == "RECOMMEND")
+        {
+            if (!DouyinUiaUi.TryLocateNavigation(target.Handle, action, out located))
+                throw new RemoteActionException("UIA 未找到左侧导航控件「推荐」");
+            AppLog.Write($"UIA 定位 RECOMMEND：client=({located.X},{located.Y})");
             ClickClientAt(target, located.X, located.Y);
             return;
         }
-
-        AppLog.Write($"OCR 未定位 {action}，使用 settings.json 的校准坐标");
-        Native.GetClientRect(target.Handle, out Native.RECT client);
-        int width = client.Right - client.Left;
-        int x;
-        int y;
-        switch (action)
+        if (DouyinUiaUi.TryLocateNavigation(target.Handle, action, out located))
         {
-            case "FEATURED":
-                x = (int)Math.Round(_settings.HomeX * scale);
-                y = (int)Math.Round(_settings.HomeY * scale);
-                break;
-            case "RECOMMEND":
-                x = (int)Math.Round(_settings.RecommendX * scale);
-                y = (int)Math.Round(_settings.RecommendY * scale);
-                break;
-            case "MESSAGES":
-                x = width - (int)Math.Round(_settings.MessagesRightOffset * scale);
-                y = (int)Math.Round(_settings.MessagesY * scale);
-                break;
-            case "FOLLOWING":
-                x = (int)Math.Round(_settings.FollowingX * scale);
-                y = (int)Math.Round(_settings.FollowingY * scale);
-                break;
-            case "FRIENDS":
-                x = (int)Math.Round(_settings.FriendsX * scale);
-                y = (int)Math.Round(_settings.FriendsY * scale);
-                break;
-            case "MINE":
-                x = (int)Math.Round(_settings.MineX * scale);
-                y = (int)Math.Round(_settings.MineY * scale);
-                break;
-            default:
-                throw new RemoteActionException("未知的导航按钮");
+            AppLog.Write($"UIA 定位 {action}：client=({located.X},{located.Y})");
+            ClickClientAt(target, located.X, located.Y);
+            return;
         }
-        ClickClientAt(target, x, y);
+        throw new RemoteActionException($"UIA 未找到导航控件「{action}」，请确认抖音界面正常后重试");
+    }
+
+    private void ClickReaction(TargetWindow target, string action, string label)
+    {
+        if (!DouyinUiaUi.TryLocateReaction(target.Handle, action, out Point located))
+        {
+            throw new RemoteActionException(
+                $"UIA 未找到右侧「{label}」按钮，请确认抖音正在显示视频且窗口没有被遮挡");
+        }
+        AppLog.Write($"UIA 定位右侧「{label}」按钮：client=({located.X},{located.Y})");
+        ClickClientAt(target, located.X, located.Y);
+        Thread.Sleep(_settings.ActionDelayMs);
+    }
+
+    private void ClickDanmakuToggle(TargetWindow target)
+    {
+        if (!DouyinUiaUi.TryLocateDanmakuToggle(target.Handle, out Point located))
+        {
+            throw new RemoteActionException("UIA 未找到底部弹幕开关，请确认抖音正在显示视频");
+        }
+        AppLog.Write($"UIA 定位弹幕开关：client=({located.X},{located.Y})");
+        ClickClientAt(target, located.X, located.Y);
+        Thread.Sleep(_settings.ActionDelayMs);
+    }
+
+    private void ChangeVolume(bool up)
+    {
+        try
+        {
+            SystemAudio.Step(up);
+        }
+        catch (Exception ex)
+        {
+            throw new RemoteActionException("无法通过 Windows Core Audio 调整系统音量：" + ex.Message);
+        }
+        Thread.Sleep(_settings.ActionDelayMs);
+        AppLog.Write(up ? "通过 Core Audio 调高系统音量" : "通过 Core Audio 调低系统音量");
     }
 
     private void ClickClientAt(TargetWindow target, int x, int y)
@@ -846,6 +882,8 @@ internal static class Native
 
     [DllImport("user32.dll")]
     private static extern void keybd_event(byte virtualKey, byte scanCode, uint flags, UIntPtr extraInfo);
+    [DllImport("user32.dll")]
+    private static extern uint MapVirtualKey(uint code, uint mapType);
 
     internal static string GetWindowTitle(IntPtr hwnd)
     {
@@ -929,6 +967,7 @@ internal static class Native
         // Chromium/Douyin ignores virtual-key-only SendInput records on some systems
         // when no scan code is present. keybd_event fills in the scan code, which is
         // needed for Space (播放/暂停) and the Alt foreground-lock fallback.
-        keybd_event((byte)virtualKey, 0, keyUp ? KEYEVENTF_KEYUP : 0, UIntPtr.Zero);
+        keybd_event((byte)virtualKey, (byte)MapVirtualKey(virtualKey, 0),
+            keyUp ? KEYEVENTF_KEYUP : 0, UIntPtr.Zero);
     }
 }

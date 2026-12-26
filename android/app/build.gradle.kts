@@ -10,8 +10,8 @@ android {
         applicationId = "com.douyinremote.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 10
-        versionName = "1.5.2"
+        versionCode = 13
+        versionName = "1.8.0"
     }
 
     buildTypes {

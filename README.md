@@ -4,28 +4,30 @@
 
 「抖控」由 Android 手机 App 和 Windows 电脑端助手组成。手机是标准蓝牙 SPP 服务端，电脑端主动连接；无需 Wi-Fi、账号或云端。
 
-**当前版本 1.5.2**：新增「电脑触控板」页面，可把手机当作整台电脑的无线鼠标；顶部导航改为「抖音遥控 / 电脑触控板」两个分类，二级菜单增加分类标题，界面统一为同一套深色圆角风格。电脑触控板**默认可用，不需要在电脑端打开开关**。
+**当前版本 1.8.0（基于 1.5.2 稳定版）**：电脑端新增「点赞 / 评论 / 收藏 / 弹幕」控件操作，改用 Windows UI Automation 读取抖音控件，不再靠截图或固定坐标点按钮；快捷导航在窗口全屏时会先退出全屏再识别；音量改用 Windows Core Audio。电脑触控板默认可用，不需要在电脑端打开开关。
 
 ## 下载文件
 
-编译产物不提交到 Git 仓库，请到 [GitHub Releases](https://github.com/LuMingze111/douyin-bt-remote/releases/latest) 下载：
+编译产物不提交到 Git 仓库，请到 [GitHub Releases](https://github.com/LuMingze111/doukong/releases/latest) 下载：
 
-- 手机：`DouyinRemote-1.5.2.apk`（versionCode 10）
+- 手机：`DouyinRemote-1.8.0.apk`（versionCode 13）
 - 电脑：`DouyinPcRemote.exe`（约 73 MB，自包含 .NET 8，无需另装运行时）
-- 完整包：`DouyinBtRemote-1.5.2.zip`
+- 完整包：`DouyinBtRemote-1.8.0.zip`
 
 ## 安装与连接
 
 1. 关闭旧电脑端，运行新的 `DouyinPcRemote.exe`。**旧的「查找并连接手机」记录会保留**。
-2. 手机安装 `DouyinRemote-1.5.2.apk`（versionCode 10）。公开仓库版使用中性包名 `com.douyinremote.app`；如果手机曾装过其他包名的版本，请先卸载旧版再安装。
+2. 手机安装 `DouyinRemote-1.8.0.apk`（versionCode 13）。公开仓库版使用中性包名 `com.douyinremote.app`；如果手机曾装过其他包名的版本，请先卸载旧版再安装。
 3. 手机点「开启等待连接」，电脑点「查找并连接手机」。
 4. 手机顶部「抖音遥控」页面与 1.4 用法相同；点 **「电脑触控板」** 切到鼠标控制页面。
 
-## 抖音遥控（保持 1.4 功能）
+## 抖音遥控
 
 - 顶部醒目的 **播放 / 暂停**，右侧 **倍速**（0.75x / 1.0x / 1.25x / 1.5x / 1.75x / 2.0x / 3.0x）。
 - 「上一个视频」「下一个视频」只支持点按，已移除卡片内上下滑手势。
-- **音量 + / 音量 −**（音量 + 在左，音量 − 在右）发送 Windows 系统媒体键，调整电脑系统音量。
+- **点赞 / 评论 / 收藏 / 弹幕**：电脑端用 UI Automation 找到对应的界面控件后点击；弹幕按钮在收藏之后。点一下切换一次，再点恢复。
+- **音量 + / 音量 −**：通过 Windows Core Audio 调整默认播放设备的系统音量，不发送键盘事件，不会误触抖音快捷键。
+- **窗口全屏下的快捷操作**：左侧栏隐藏时先发送 Esc 退出窗口全屏，再重新用 UIA 查找导航控件；找不到就明确报错，不再使用普通窗口坐标盲点。
 - 快捷操作：**精选、推荐、消息、关注、朋友、我的**（两行三列）。
 - **窗口全屏**：抖音视频工具栏倒数第二个图标，点一下进入、再点一下退出。
 - **窗口控制**二级菜单：
@@ -104,7 +106,7 @@
 ## 验证范围（如实）
 
 已做：
-- **PC 协议检查 46 项全部通过**（含鼠标移动/滚轮/点击/按下/松开/状态、参数边界）。
+- **PC 协议检查 47 项全部通过**（含鼠标移动/滚轮/点击/按下/松开/状态、参数边界、弹幕命令）。
 - **PC 鼠标移动实测**：通过 `--exec "MOUSE_MOVE 25 15"` 发送，Windows 光标相对移动了约 (35,20)（系统指针加速）；随后把光标恢复到原位置。`MOUSE_STATUS` 返回 OK。
 - **Android 1.5**：Gradle 编译、模拟器安装运行；截图确认顶部两标签和「电脑触控板」页面；触控区、左键/右键/双击/滚轮 ↑/滚轮 ↓/按住左键均可见；未连接时点按只提示连接，不崩溃；两标签来回切换正常，无 AndroidRuntime 崩溃日志。
 - **PC 1.5.1 界面**：移除全局鼠标卡片和开关，恢复 780×676 窗口。
@@ -134,6 +136,12 @@
 - 仓库只提交源码、文档和 UI 图；APK/EXE/ZIP 通过 GitHub Releases 发布。
 - 版本号：Android versionCode 10 / versionName 1.5.2；PC ProductVersion 1.5.2。
 
+### 1.8.0（基于 1.5.2 的控件版）
+- 恢复点赞/评论/收藏/弹幕功能；电脑端改用 Windows UI Automation 控件名称、实时位置和控件结构定位，不使用截图 OCR 或固定坐标。
+- 六个快捷导航在窗口全屏下先退出全屏再重新定位；失败不盲点。
+- 音量改用 Core Audio API；Android 新增弹幕按钮。
+- 版本号：Android versionCode 13 / versionName 1.8.0；PC ProductVersion 1.8.0。
+
 ### 1.4.0
 - 倍速、音量、窗口控制、启动抖音、OCR 修复、按钮顺序和图标修订。
 
@@ -153,7 +161,7 @@ dotnet publish pc\DouyinPcRemote\DouyinPcRemote.csproj -c Release -r win-x64 `
   --self-contained true -p:PublishSingleFile=true `
   -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o dist\pc
 
-# 协议与配置检查（46 项）
+# 协议与配置检查（47 项）
 dotnet run --project pc\DouyinPcRemote.Tests -c Release
 
 # 鼠标指令调试（全局鼠标默认启用）
