@@ -158,6 +158,10 @@ public sealed class DouyinController
         try
         {
             await Task.Run(() => ExecuteCore(command)).ConfigureAwait(false);
+            if (command.WireName is "VOLUME_UP" or "VOLUME_DOWN")
+            {
+                return CommandOutcome.Ok(command.DisplayName, "电脑音量 " + _lastVolumePercent + "%");
+            }
             return CommandOutcome.Ok(command.DisplayName);
         }
         catch (RemoteActionException ex)
@@ -522,7 +526,7 @@ public sealed class DouyinController
     {
         try
         {
-            SystemAudio.Step(up);
+            _lastVolumePercent = SystemAudio.Step(up);
         }
         catch (Exception ex)
         {
@@ -531,6 +535,8 @@ public sealed class DouyinController
         Thread.Sleep(_settings.ActionDelayMs);
         AppLog.Write(up ? "通过 Core Audio 调高系统音量" : "通过 Core Audio 调低系统音量");
     }
+
+    private int _lastVolumePercent;
 
     private void ClickClientAt(TargetWindow target, int x, int y)
     {
@@ -552,18 +558,14 @@ public sealed class DouyinController
 
     private void ClickWindowFullscreen(TargetWindow target)
     {
-        // Douyin's video toolbar has two adjacent icons: "窗口全屏" (CSS fullscreen,
-        // the second icon from the right) and "进入全屏" (rightmost). Click the former.
-        // The same icon toggles back out, as requested. It is anchored to the bottom-right
-        // of the client area, so offsets stay valid when the window is resized.
-        double scale = GetScale(target.Handle);
-        Native.GetClientRect(target.Handle, out Native.RECT client);
-        int width = client.Right - client.Left;
-        int height = client.Bottom - client.Top;
-        int x = width - (int)Math.Round(_settings.WindowFullscreenRightOffset * scale);
-        int y = height - (int)Math.Round(_settings.WindowFullscreenBottomOffset * scale);
-        AppLog.Write($"点击窗口全屏按钮（再次点击同一按钮退出）：client=({x},{y})");
-        ClickClientAt(target, x, y);
+        // The toolbar shifts left when the messages panel is open. Locate the
+        // xgplayer "window fullscreen" control by UIA instead of using a fixed offset.
+        if (!DouyinUiaUi.TryLocateWindowFullscreen(target.Handle, out Point located))
+        {
+            throw new RemoteActionException("UIA 未找到窗口全屏按钮，请确认抖音视频工具栏正在显示");
+        }
+        AppLog.Write($"UIA 定位窗口全屏按钮：client=({located.X},{located.Y})");
+        ClickClientAt(target, located.X, located.Y);
     }
 
     private void SendWheel(TargetWindow target, int delta)

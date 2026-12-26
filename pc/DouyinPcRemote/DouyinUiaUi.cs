@@ -248,6 +248,37 @@ internal static class DouyinUiaUi
         }
     }
 
+    public static bool TryLocateWindowFullscreen(IntPtr hwnd, out Point clientPoint)
+    {
+        clientPoint = Point.Empty;
+        try
+        {
+            if (!TryGetClient(hwnd, out Rectangle client, out POINT origin)) return false;
+            AutomationElement root = AutomationElement.FromHandle(hwnd);
+            foreach (AutomationElement element in root.FindAll(TreeScope.Descendants, Condition.TrueCondition))
+            {
+                try
+                {
+                    AutomationElement.AutomationElementInformation c = element.Current;
+                    if (c.IsOffscreen || (c.ClassName ?? "").IndexOf("xgplayer-page-full-screen",
+                            StringComparison.OrdinalIgnoreCase) < 0) continue;
+                    RectangleF r = ToRectangle(c.BoundingRectangle);
+                    if (r.Width < 12 || r.Height < 12) continue;
+                    clientPoint = new Point(
+                        (int)Math.Round(r.X + r.Width / 2) - origin.X,
+                        (int)Math.Round(r.Y + r.Height / 2) - origin.Y);
+                    return true;
+                }
+                catch (ElementNotAvailableException) { }
+            }
+        }
+        catch (Exception ex)
+        {
+            AppLog.Write("UIA 窗口全屏按钮读取失败：" + ex.Message);
+        }
+        return false;
+    }
+
     private static bool TryGetClient(IntPtr hwnd, out Rectangle client, out POINT origin)
     {
         if (!GetClientRect(hwnd, out RECT rc)) { client = Rectangle.Empty; origin = new POINT(); return false; }

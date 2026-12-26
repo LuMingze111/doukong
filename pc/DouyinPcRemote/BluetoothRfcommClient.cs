@@ -350,8 +350,9 @@ public sealed class BluetoothRfcommClient : IDisposable
             return;
         }
         CommandCompleted?.Invoke(outcome, command.WireName);
+        string? detail = outcome.Success && outcome.Message != "OK" ? outcome.Message : null;
         await WriteLineAsync(outcome.Success
-            ? Protocol.Ok(command.WireName)
+            ? Protocol.Ok(command.WireName, detail)
             : Protocol.Error(command.WireName, outcome.Message)).ConfigureAwait(false);
     }
 

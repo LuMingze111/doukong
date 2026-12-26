@@ -8,6 +8,7 @@ public sealed record RemoteCommand(string WireName, string DisplayName, string? 
 public sealed record CommandOutcome(bool Success, string Message, string DisplayName)
 {
     public static CommandOutcome Ok(string displayName) => new(true, "OK", displayName);
+    public static CommandOutcome Ok(string displayName, string message) => new(true, message, displayName);
 
     public static CommandOutcome Fail(string displayName, string message) =>
         new(false, message, displayName);
@@ -62,7 +63,8 @@ public static class Protocol
 
     public static string Welcome() => $"WELCOME {Version}\n";
 
-    public static string Ok(string command) => $"OK {SanitizeToken(command)}\n";
+    public static string Ok(string command, string? detail = null) =>
+        $"OK {SanitizeToken(command)}{(string.IsNullOrWhiteSpace(detail) ? "" : " " + SanitizeLine(detail))}\n";
 
     public static string Error(string command, string message) =>
         $"ERR {SanitizeToken(command)} {SanitizeLine(message)}\n";

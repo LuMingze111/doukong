@@ -1,4 +1,4 @@
-# 抖控蓝牙协议 v1（应用 1.8.0）
+# 抖控蓝牙协议 v1（应用 1.8.1）
 
 本文档描述 **Android 手机端（RFCOMM / SPP 服务端）** 与 **Windows 电脑端（RFCOMM / SPP 客户端）** 的连接方式、应用层协议（1.5 扩展含全局鼠标），以及 1.8.0 起的 UIA 控件定位机制。
 
@@ -64,14 +64,14 @@
 | `FOLLOWING` | 关注 | UIA 找左侧栏超链接「关注」并点击 |
 | `FRIENDS` | 朋友 | UIA 找左侧栏超链接「朋友」并点击（允许名称后带未读数） |
 | `MINE` | 我的 | UIA 找左侧栏超链接「我的」并点击 |
-| `WINDOW_FULLSCREEN` | 窗口全屏 | 点击视频工具栏倒数第二个图标「窗口全屏」；同一图标再点退出（不是最右侧“进入全屏”） |
+| `WINDOW_FULLSCREEN` | 窗口全屏 | UIA 找当前可见的 `xgplayer-page-full-screen` 控件中心并点击；消息面板打开、工具栏左移后也能定位；同一图标再点退出 |
 | `TOGGLE_PLAY` | 播放 / 暂停 | 向抖音窗口发送空格键（`keybd_event`） |
 | `TOGGLE_LIKE` | 点赞 / 取消点赞 | UIA 读取右侧计数文本列，找对应按钮容器并点击；不发送 Z 键 |
 | `TOGGLE_COMMENT` | 评论 / 关闭评论区 | UIA 读取右侧计数文本列，找评论按钮；评论区展开、侧栏左移后仍按当前控件定位；不发送 X 键 |
 | `TOGGLE_FAVORITE` | 收藏 / 取消收藏 | UIA 读取右侧计数文本列，找收藏按钮；不发送 C 键 |
 | `TOGGLE_DANMAKU` / `DANMAKU` | 弹幕（收藏后） | UIA 在 `danmakuContainer` 内取最左侧小图标（弹幕开关），避开右侧设置图标；不发送 B 键 |
 | `SET_SPEED <倍率>` | 倍速菜单选中的值 | 只接受 `0.75/1.0/1.25/1.5/1.75/2.0/3.0`；OCR 找底部倍速按钮→点击→OCR 找该倍率选项→点击；回 `OK SET_SPEED` |
-| `VOLUME_UP` / `VOLUME_DOWN` | 音量 + / 音量 − | 通过 Windows Core Audio `IAudioEndpointVolume.VolumeStepUp/Down` 调整默认输出设备；不模拟键盘，不会误触收藏/弹幕 |
+| `VOLUME_UP` / `VOLUME_DOWN` | 音量 + / 音量 − | 通过 Windows Core Audio `IAudioEndpointVolume.VolumeStepUp/Down` 调整默认输出设备；成功回执带当前值，例如 `OK VOLUME_DOWN 电脑音量 42%`，手机反馈栏显示该详情 |
 | `WINDOW_MINIMIZE` | 窗口控制 → 最小化 | `ShowWindow(SW_MINIMIZE)` |
 | `WINDOW_MAXIMIZE` | 窗口控制 → 最大化 | 先激活/恢复，再 `ShowWindow(SW_MAXIMIZE)` |
 | `WINDOW_CLOSE` | 窗口控制 → 关闭抖音 | `PostMessage(WM_CLOSE)`，等同点击抖音窗口关闭按钮；抖音可能最小化到托盘，不会强制杀进程 |
@@ -116,7 +116,7 @@ ERR RM_UNKNOWN 未知指令
 2. **激活**：`ShowWindow(SW_RESTORE)`（最小化时）→ `AttachThreadInput` + `SetForegroundWindow`（必要时 Alt / 恢复回退）。切前台失败返回 `ERR`，不盲目向别的窗口发输入。
 3. **鼠标 / 滚轮 / 空格**：`SetCursorPos` 后 `SendInput` 鼠标点击 / 滚轮；空格用 `keybd_event`（补充扫描码，兼容 Chromium）。
 4. 每次点击后恢复原来的鼠标光标位置，并写 `remote.log`。
-5. **窗口全屏点击**：客户区宽度 `W`、高度 `H`，基准物理坐标 `(W - round(WindowFullscreenRightOffset × dpiScale), H - round(WindowFullscreenBottomOffset × dpiScale))`。默认 `(78, 32)` 对应本机 1920×1032 客户区的 `(1842, 1000)`：即视频工具栏「窗口全屏」图标，紧挨最右侧“进入全屏”左边。点后抖音进入窗口内全屏；再发同一指令点击同一点退出。不会发送全屏快捷键 H，也不会点最右侧的“进入全屏”。
+5. **窗口全屏点击（1.8.1 起）**：在 UIA 树中查找当前可见的 `xgplayer-page-full-screen` 控件，点击其矩形中心。消息面板打开会让工具栏左移，UIA 会返回新位置；两个全屏按钮（`xgplayer-fullscreen` 与 `xgplayer-page-full-screen`）中只点前者对应的“窗口全屏”。旧的固定偏移说明仅作为 1.8.0 以前的历史。
 
 ## 1.3 的 OCR 自动定位（历史；1.8.0 起导航改用 UIA，仅倍速继续使用 OCR）
 
@@ -157,7 +157,7 @@ OCR 是确定性不强的小模型：偶发漏检（例如一个小标签没被�
 
 ### 音量
 
-`VOLUME_UP` / `VOLUME_DOWN` 通过 `keybd_event` 发送扩展媒体键：`VK_VOLUME_UP = 0xAF`、`VK_VOLUME_DOWN = 0xAE`。这是电脑系统音量，不是抖音内部音量条；因此对任何版本抖音和其它应用都有效。手机按钮标注“音量 − / +”。
+`VOLUME_UP` / `VOLUME_DOWN` 通过 Windows Core Audio 调整默认播放设备，成功回执为 `OK VOLUME_UP 电脑音量 42%`（百分比为调节后的当前主音量）；手机反馈栏直接显示该详情。若 Core Audio 无可用设备或不支持，会返回明确错误。
 
 ### 窗口控制与启动
 

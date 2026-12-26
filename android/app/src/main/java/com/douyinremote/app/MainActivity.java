@@ -1079,8 +1079,15 @@ public class MainActivity extends AppCompatActivity {
             return;
         }
         if (trimmed.startsWith("OK ")) {
-            String cmd = trimmed.substring(3).trim();
-            setFeedback("✓ 已执行 · " + labelFor(cmd), false);
+            String reply = trimmed.substring(3).trim();
+            String[] parts = reply.split("\\s+", 2);
+            String cmd = parts.length > 0 ? parts[0] : "";
+            String detail = parts.length > 1 ? parts[1].trim() : "";
+            if (!detail.isEmpty()) {
+                setFeedback("✓ " + detail, false);
+            } else {
+                setFeedback("✓ 已执行 · " + labelFor(cmd), false);
+            }
             if (cmd.startsWith("MOUSE_")) {
                 mouseArmed = true;
                 updateTouchpadHint();

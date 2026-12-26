@@ -43,7 +43,7 @@ internal static class SystemAudio
         [PreserveSig] int VolumeStepDown(ref Guid context);
     }
 
-    public static void Step(bool up)
+    public static int Step(bool up)
     {
         var enumerator = (IMMDeviceEnumerator)new MMDeviceEnumeratorComObject();
         Check(enumerator.GetDefaultAudioEndpoint(0, 1, out IMMDevice device));
@@ -52,6 +52,8 @@ internal static class SystemAudio
         var volume = (IAudioEndpointVolume)volumeObject;
         Guid context = Guid.Empty;
         Check(up ? volume.VolumeStepUp(ref context) : volume.VolumeStepDown(ref context));
+        Check(volume.GetMasterVolumeLevelScalar(out float level));
+        return (int)Math.Round(Math.Clamp(level, 0f, 1f) * 100f);
     }
 
     private static void Check(int hr)
