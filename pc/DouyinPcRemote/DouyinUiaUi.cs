@@ -99,7 +99,11 @@ internal static class DouyinUiaUi
             AutomationElement.AutomationElementInformation c = edit.Current;
             RectangleF r = ToRectangle(c.BoundingRectangle);
             if (r.Width < 4 || r.Height < 4) return false;
-            visible = r.X - origin.X >= 350 * dpiScale;
+            // Normal layout: input left is about 35% of client width; when the
+            // sidebar is hidden in window-fullscreen it moves left to about 26-27%.
+            // Use a width-relative boundary so maximized 1920 and narrower windows
+            // are both detected correctly.
+            visible = r.X - origin.X >= client.Width * 0.31;
             return true;
         }
         catch (Exception ex)

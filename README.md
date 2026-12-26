@@ -4,20 +4,20 @@
 
 「抖控」由 Android 手机 App 和 Windows 电脑端助手组成。手机是标准蓝牙 SPP 服务端，电脑端主动连接；无需 Wi-Fi、账号或云端。
 
-**当前版本 1.9.0（基于 1.5.2 稳定版）**：抖音界面按钮全部优先用 Windows UI Automation 实时定位——快捷导航、点赞/评论/收藏/弹幕、窗口全屏，以及本版的倍速、播放/暂停和滚轮视频区域。不再使用抖音快捷键或固定像素坐标定位按钮；音量通过 Core Audio 调整并显示百分比。电脑触控板默认可用。
+**当前版本 1.9.1（基于 1.5.2 稳定版）**：抖音界面按钮全部优先用 Windows UI Automation 实时定位——快捷导航、点赞/评论/收藏/弹幕、窗口全屏、倍速、播放/暂停和滚轮视频区域。1.9.1 修复窗口最大化后进入窗口全屏时侧栏可见性误判、快捷导航点到隐藏侧栏和视频的问题：判断改为按窗口宽度比例，不依赖固定像素。音量通过 Core Audio 调整并显示百分比。电脑触控板默认可用。
 
 ## 下载文件
 
 编译产物不提交到 Git 仓库，请到 [GitHub Releases](https://github.com/LuMingze111/doukong/releases/latest) 下载：
 
-- 手机：`DouyinRemote-1.9.0.apk`（versionCode 15）
+- 手机：`DouyinRemote-1.9.1.apk`（versionCode 16）
 - 电脑：`DouyinPcRemote.exe`（约 73 MB，自包含 .NET 8，无需另装运行时）
-- 完整包：`DouyinBtRemote-1.9.0.zip`
+- 完整包：`DouyinBtRemote-1.9.1.zip`
 
 ## 安装与连接
 
 1. 关闭旧电脑端，运行新的 `DouyinPcRemote.exe`。**旧的「查找并连接手机」记录会保留**。
-2. 手机安装 `DouyinRemote-1.9.0.apk`（versionCode 15）。公开仓库版使用中性包名 `com.douyinremote.app`；如果手机曾装过其他包名的版本，请先卸载旧版再安装。
+2. 手机安装 `DouyinRemote-1.9.1.apk`（versionCode 16）。公开仓库版使用中性包名 `com.douyinremote.app`；如果手机曾装过其他包名的版本，请先卸载旧版再安装。
 3. 手机点「开启等待连接」，电脑点「查找并连接手机」。
 4. 手机顶部「抖音遥控」页面与 1.4 用法相同；点 **「电脑触控板」** 切到鼠标控制页面。
 
@@ -153,6 +153,10 @@
 - 播放/暂停改用 UIA 的 `xgplayer-play` 控件；倍速按钮及七档选项改用 UIA 的 `xgplayer-playback-setting` / `xgplayer-playratio-item` 控件。
 - 上一个/下一个视频的滚轮落点改为 UIA 当前可见视频区域中心；不再使用固定百分比和其他界面按钮坐标。
 - 版本号：Android versionCode 15 / versionName 1.9.0；PC ProductVersion 1.9.0。
+
+### 1.9.1
+- 修复窗口最大化并进入窗口全屏后，侧栏隐藏状态误判：侧栏可见性改用窗口宽度比例判断；全屏快捷导航会先退出全屏再点击，避免点到隐藏侧栏坐标（如左上角）导致暂停视频。
+- 版本号：Android versionCode 16 / versionName 1.9.1；PC ProductVersion 1.9.1。
 
 ### 1.4.0
 - 倍速、音量、窗口控制、启动抖音、OCR 修复、按钮顺序和图标修订。

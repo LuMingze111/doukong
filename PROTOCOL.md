@@ -1,4 +1,4 @@
-# 抖控蓝牙协议 v1（应用 1.9.0）
+# 抖控蓝牙协议 v1（应用 1.9.1）
 
 本文档描述 **Android 手机端（RFCOMM / SPP 服务端）** 与 **Windows 电脑端（RFCOMM / SPP 客户端）** 的连接方式、应用层协议（1.5 扩展含全局鼠标），以及 1.8.0 起的 UIA 控件定位机制。
 
@@ -85,6 +85,8 @@
 兼容别名：`NEXT → SWIPE_UP`、`PREV → SWIPE_DOWN`、`HOME → FEATURED`、`PLAY → TOGGLE_PLAY`、`LIKE → TOGGLE_LIKE`、`COMMENT → TOGGLE_COMMENT`、`FAVORITE → TOGGLE_FAVORITE`、`DANMAKU → TOGGLE_DANMAKU`、`FULLSCREEN → WINDOW_FULLSCREEN`。
 
 > **1.9.0 控件定位：** 六个快捷导航、点赞/评论/收藏/弹幕、窗口全屏、倍速、播放/暂停和滚轮视频落点全部改用 Windows UI Automation 实时控件位置。窗口全屏时通过弹幕输入框的 UIA 位置判断左侧栏不可见（UI 树仍保留隐藏的侧栏链接），发送 Esc（最多两次）退出窗口全屏后重试；仍找不到则返回错误，不回退到旧坐标、不盲点。旧的 OCR 说明仅作为 1.8.1 及以前的历史行为保留。
+
+> **1.9.1 全屏判断修正：** 弹幕输入框在普通窗口的左侧位置约为客户区宽度的 35%，侧栏隐藏的窗口全屏时约为 26–27%；因此侧栏可见性按 `clientWidth * 0.31` 判断。之前使用固定阈值，窗口最大化到 1920 宽后会把全屏隐藏侧栏误判为可见并点击隐藏链接。修正后全屏快捷操作会先发 Esc 退出全屏，再重新定位。
 
 `SET_SPEED` 是唯一带参数的命令，参数与命令名用空格分隔，例如 `SET_SPEED 1.5`；非法值（如 2.5、缺少参数）会被电脑端判为未知/无效指令。
 
