@@ -428,6 +428,12 @@ public sealed class DouyinController
     private void ClickNavigation(TargetWindow target, string action)
     {
         Point located;
+        if (action == "MESSAGES" && DouyinUiaUi.TryCloseMessages(target.Handle))
+        {
+            AppLog.Write("UIA InvokePattern 关闭消息面板");
+            Thread.Sleep(_settings.ActionDelayMs);
+            return;
+        }
         // Sidebar Hyperlinks expose InvokePattern: trigger the control's own action
         // without coordinates or mouse input. This also works in window fullscreen.
         if (action != "MESSAGES" && DouyinUiaUi.TryInvokeNavigation(target.Handle, action))
@@ -561,13 +567,8 @@ public sealed class DouyinController
 
     private void ClickWindowFullscreen(TargetWindow target)
     {
-        if (DouyinUiaUi.TryInvokeWindowFullscreen(target.Handle))
-        {
-            AppLog.Write("UIA InvokePattern 窗口全屏");
-            Thread.Sleep(_settings.ActionDelayMs);
-            return;
-        }
-        // Fallback to mouse only if the control has no usable InvokePattern.
+        // The xgplayer group exposes InvokePattern but invoking it is a no-op in
+        // current Douyin; only a real mouse click changes the player layout.
         if (!DouyinUiaUi.TryLocateWindowFullscreen(target.Handle, out Point located))
         {
             throw new RemoteActionException("UIA 未找到窗口全屏按钮，请确认抖音视频工具栏正在显示");

@@ -4,20 +4,20 @@
 
 「抖控」由 Android 手机 App 和 Windows 电脑端助手组成。手机是标准蓝牙 SPP 服务端，电脑端主动连接；无需 Wi-Fi、账号或云端。
 
-**当前版本 2.0.0（基于 1.5.2 稳定版）**：抖音界面按钮优先使用 Windows UI Automation 的 **InvokePattern 后台控件动作**，不再移动鼠标点击：精选/推荐/关注/朋友/我的、点赞/评论/收藏、弹幕、播放/暂停、窗口全屏、倍速选项都直接调用控件自身动作。窗口全屏、部分遮挡或拖出屏幕时，有 InvokePattern 的控件仍可后台触发。音量通过 Core Audio 调整并显示百分比。电脑触控板默认可用。
+**当前版本 2.0.1**：抖音界面按钮优先使用 Windows UI Automation 的 **InvokePattern 后台控件动作**：精选/推荐/关注/朋友/我的、点赞/评论/收藏、弹幕、播放/暂停、倍速选项直接调用控件自身动作。2.0.1 修复「消息」再次点击无法关闭：检测到消息页内 `closeImPage` 关闭按钮时直接 InvokePattern；窗口全屏改回“UIA 实时定位 + 鼠标点击”，因为 xgplayer 的窗口全屏控件虽然暴露 InvokePattern，但调用它没有实际效果。音量通过 Core Audio 调整并显示百分比。
 
 ## 下载文件
 
 编译产物不提交到 Git 仓库，请到 [GitHub Releases](https://github.com/LuMingze111/doukong/releases/latest) 下载：
 
-- 手机：`DouyinRemote-2.0.0.apk`（versionCode 19）
+- 手机：`DouyinRemote-2.0.1.apk`（versionCode 20）
 - 电脑：`DouyinPcRemote.exe`（约 73 MB，自包含 .NET 8，无需另装运行时）
-- 完整包：`DouyinBtRemote-2.0.0.zip`
+- 完整包：`DouyinBtRemote-2.0.1.zip`
 
 ## 安装与连接
 
 1. 关闭旧电脑端，运行新的 `DouyinPcRemote.exe`。**旧的「查找并连接手机」记录会保留**。
-2. 手机安装 `DouyinRemote-2.0.0.apk`（versionCode 19）。公开仓库版使用中性包名 `com.douyinremote.app`；如果手机曾装过其他包名的版本，请先卸载旧版再安装。
+2. 手机安装 `DouyinRemote-2.0.1.apk`（versionCode 20）。公开仓库版使用中性包名 `com.douyinremote.app`；如果手机曾装过其他包名的版本，请先卸载旧版再安装。
 3. 手机点「开启等待连接」，电脑点「查找并连接手机」。
 4. 手机顶部「抖音遥控」页面与 1.4 用法相同；点 **「电脑触控板」** 切到鼠标控制页面。
 
@@ -173,6 +173,11 @@
 - 倍速菜单仍由鼠标悬停触发（抖音的菜单是 hover 弹出，没有可用的纯 Invoke 入口），但选中倍率直接 `InvokePattern.Invoke()`，不用鼠标点击。
 - 「消息」在 UIA 中没有 InvokePattern（只有 ScrollItemPattern），仍使用 UIA 定位加鼠标点击作为兜底；无其他可用的后台控件动作。
 - 版本号：Android versionCode 19 / versionName 2.0.0；PC ProductVersion 2.0.0。
+
+### 2.0.1
+- 修复「消息」页面无法关闭：打开后再次点「消息」，UIA 找可见的 `closeImPage` 关闭按钮并直接 `InvokePattern`，无需鼠标。
+- 修复「窗口全屏」无反应：`xgplayer-page-full-screen` 虽暴露 InvokePattern，但调用后抖音无动作；改回“UIA 定位当前按钮位置 + 鼠标点击”，继续兼容消息面板造成的工具栏位移。
+- 版本号：Android versionCode 20 / versionName 2.0.1；PC ProductVersion 2.0.1。
 
 ### 1.4.0
 - 倍速、音量、窗口控制、启动抖音、OCR 修复、按钮顺序和图标修订。

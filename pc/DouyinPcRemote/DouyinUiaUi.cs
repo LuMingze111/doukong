@@ -452,6 +452,27 @@ internal static class DouyinUiaUi
         catch (Exception) { return false; }
     }
 
+    public static bool TryCloseMessages(IntPtr hwnd)
+    {
+        try
+        {
+            AutomationElement root = AutomationElement.FromHandle(hwnd);
+            foreach (AutomationElement element in root.FindAll(TreeScope.Descendants, Condition.TrueCondition))
+            {
+                try
+                {
+                    AutomationElement.AutomationElementInformation c = element.Current;
+                    if (c.IsOffscreen || (c.ClassName ?? "").IndexOf("closeImPage",
+                            StringComparison.OrdinalIgnoreCase) < 0) continue;
+                    if (TryInvoke(element)) return true;
+                }
+                catch (ElementNotAvailableException) { }
+            }
+        }
+        catch (Exception ex) { AppLog.Write("UIA 关闭消息 Invoke 失败：" + ex.Message); }
+        return false;
+    }
+
     public static bool TryInvokeNavigation(IntPtr hwnd, string action)
     {
         try
