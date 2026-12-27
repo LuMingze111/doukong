@@ -113,8 +113,19 @@ internal static class DouyinUiaUi
         }
     }
 
-    public static bool TryLocateReaction(IntPtr hwnd, string action, out Point clientPoint)
+    public static bool TryInvokeReaction(IntPtr hwnd, string action)
     {
+        return TryFindReaction(hwnd, action, out AutomationElement? target, out _) &&
+               target != null && TryInvoke(target);
+    }
+
+    public static bool TryLocateReaction(IntPtr hwnd, string action, out Point clientPoint) =>
+        TryFindReaction(hwnd, action, out _, out clientPoint);
+
+    private static bool TryFindReaction(IntPtr hwnd, string action,
+        out AutomationElement? targetElement, out Point clientPoint)
+    {
+        targetElement = null;
         clientPoint = Point.Empty;
         int index = action switch { "LIKE" => 0, "COMMENT" => 1, "FAVORITE" => 2, _ => -1 };
         if (index < 0) return false;
@@ -192,6 +203,7 @@ internal static class DouyinUiaUi
             int sx = (int)Math.Round(tr.X + tr.Width / 2);
             int sy = (int)Math.Round(tr.Y + tr.Height * 0.33f);
             clientPoint = new Point(sx - origin.X, sy - origin.Y);
+            targetElement = target;
             return true;
         }
         catch (Exception ex)
@@ -428,6 +440,162 @@ internal static class DouyinUiaUi
             AppLog.Write("UIA 视频区域读取失败：" + ex.Message);
             return false;
         }
+    }
+
+    private static bool TryInvoke(AutomationElement element)
+    {
+        try
+        {
+            ((InvokePattern)element.GetCurrentPattern(InvokePattern.Pattern)).Invoke();
+            return true;
+        }
+        catch (Exception) { return false; }
+    }
+
+    public static bool TryInvokeNavigation(IntPtr hwnd, string action)
+    {
+        try
+        {
+            AutomationElement root = AutomationElement.FromHandle(hwnd);
+            AutomationElement? fallback = null;
+            foreach (AutomationElement element in root.FindAll(TreeScope.Descendants, Condition.TrueCondition))
+            {
+                try
+                {
+                    AutomationElement.AutomationElementInformation c = element.Current;
+                    if (c.ControlType != ControlType.Hyperlink || !MatchesNavName(c.Name, action)) continue;
+                    // Do not use visibility/coordinates: InvokePattern sends the control's
+                    // own action, so it also works when the sidebar is hidden/fullscreen.
+                    if (!c.IsOffscreen && TryInvoke(element)) return true;
+                    fallback ??= element;
+                }
+                catch (ElementNotAvailableException) { }
+            }
+            return fallback != null && TryInvoke(fallback);
+        }
+        catch (Exception ex)
+        {
+            AppLog.Write("UIA 导航 Invoke 失败：" + ex.Message);
+            return false;
+        }
+    }
+
+    public static bool TryInvokePlayPause(IntPtr hwnd)
+    {
+        try
+        {
+            AutomationElement root = AutomationElement.FromHandle(hwnd);
+            foreach (AutomationElement element in root.FindAll(TreeScope.Descendants, Condition.TrueCondition))
+            {
+                try
+                {
+                    AutomationElement.AutomationElementInformation c = element.Current;
+                    if (c.IsOffscreen || !string.Equals(c.ClassName?.Trim(), "xgplayer-play",
+                            StringComparison.OrdinalIgnoreCase)) continue;
+                    if (TryInvoke(element)) return true;
+                }
+                catch (ElementNotAvailableException) { }
+            }
+        }
+        catch (Exception ex) { AppLog.Write("UIA 播放 Invoke 失败：" + ex.Message); }
+        return false;
+    }
+
+    public static bool TryInvokeWindowFullscreen(IntPtr hwnd)
+    {
+        return TryInvokeVisibleByClass(hwnd, "xgplayer-page-full-screen");
+    }
+
+    private static bool TryInvokeVisibleByClass(IntPtr hwnd, string classPart)
+    {
+        try
+        {
+            AutomationElement root = AutomationElement.FromHandle(hwnd);
+            foreach (AutomationElement element in root.FindAll(TreeScope.Descendants, Condition.TrueCondition))
+            {
+                try
+                {
+                    AutomationElement.AutomationElementInformation c = element.Current;
+                    if (!c.IsOffscreen && (c.ClassName ?? "").IndexOf(classPart,
+                            StringComparison.OrdinalIgnoreCase) >= 0 && TryInvoke(element)) return true;
+                }
+                catch (ElementNotAvailableException) { }
+            }
+        }
+        catch (Exception ex) { AppLog.Write("UIA 控件 Invoke 失败：" + ex.Message); }
+        return false;
+    }
+
+    public static bool TryInvokeSpeedOption(IntPtr hwnd, double speed)
+    {
+        try
+        {
+            AutomationElement root = AutomationElement.FromHandle(hwnd);
+            string wanted = Protocol.FormatSpeed(speed);
+            foreach (AutomationElement element in root.FindAll(TreeScope.Descendants, Condition.TrueCondition))
+            {
+                try
+                {
+                    AutomationElement.AutomationElementInformation c = element.Current;
+                    if (c.IsOffscreen || (c.ClassName ?? "").IndexOf("xgplayer-playratio-item",
+                            StringComparison.OrdinalIgnoreCase) < 0) continue;
+                    var texts = element.FindAll(TreeScope.Descendants,
+                        new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Text));
+                    var label = new System.Text.StringBuilder();
+                    foreach (AutomationElement text in texts)
+                    {
+                        try { label.Append((text.Current.Name ?? "").Trim()); }
+                        catch (ElementNotAvailableException) { }
+                    }
+                    if (string.Equals(label.ToString().Replace(" ", ""), wanted,
+                            StringComparison.OrdinalIgnoreCase) && TryInvoke(element)) return true;
+                }
+                catch (ElementNotAvailableException) { }
+            }
+        }
+        catch (Exception ex) { AppLog.Write("UIA 倍速选项 Invoke 失败：" + ex.Message); }
+        return false;
+    }
+
+    public static bool TryInvokeDanmakuToggle(IntPtr hwnd)
+    {
+        try
+        {
+            AutomationElement root = AutomationElement.FromHandle(hwnd);
+            AutomationElement? container = null;
+            foreach (AutomationElement element in root.FindAll(TreeScope.Descendants, Condition.TrueCondition))
+            {
+                try
+                {
+                    AutomationElement.AutomationElementInformation c = element.Current;
+                    if (!c.IsOffscreen && (c.ClassName ?? "").IndexOf("danmakuContainer",
+                            StringComparison.OrdinalIgnoreCase) >= 0) { container = element; break; }
+                }
+                catch (ElementNotAvailableException) { }
+            }
+            if (container == null) return false;
+            AutomationElement? best = null;
+            float bestX = float.MaxValue;
+            foreach (AutomationElement element in container.FindAll(TreeScope.Descendants, Condition.TrueCondition))
+            {
+                try
+                {
+                    AutomationElement.AutomationElementInformation c = element.Current;
+                    if (c.IsOffscreen) continue;
+                    RectangleF r = ToRectangle(c.BoundingRectangle);
+                    if (r.Width < 16 || r.Width > 36 || r.Height < 16 || r.Height > 36) continue;
+                    float cx = r.X + r.Width / 2;
+                    if (cx < bestX && element.TryGetCurrentPattern(InvokePattern.Pattern, out _))
+                    {
+                        bestX = cx;
+                        best = element;
+                    }
+                }
+                catch (ElementNotAvailableException) { }
+            }
+            return best != null && TryInvoke(best);
+        }
+        catch (Exception ex) { AppLog.Write("UIA 弹幕 Invoke 失败：" + ex.Message); return false; }
     }
 
     private static bool TryGetClient(IntPtr hwnd, out Rectangle client, out POINT origin)

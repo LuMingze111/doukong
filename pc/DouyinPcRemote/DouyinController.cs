@@ -389,59 +389,35 @@ public sealed class DouyinController
         {
             throw new RemoteActionException("倍速参数无效");
         }
-        Native.POINT origin = new(0, 0);
-        if (!Native.ClientToScreen(target.Handle, ref origin))
-        {
-            throw new RemoteActionException("无法定位抖音窗口");
-        }
         if (!DouyinUiaUi.TryLocateSpeedButton(target.Handle, out Point button))
         {
             throw new RemoteActionException("UIA 未找到倍速按钮，请确认抖音正在显示视频");
         }
         AppLog.Write($"UIA 定位倍速按钮：client=({button.X},{button.Y})");
+        Native.POINT origin = new(0, 0);
+        if (!Native.ClientToScreen(target.Handle, ref origin))
+        {
+            throw new RemoteActionException("无法定位抖音窗口");
+        }
 
         bool restore = Native.GetCursorPos(out Native.POINT previous);
         try
         {
-            int bx = origin.X + button.X;
-            int by = origin.Y + button.Y;
-            if (!Native.SetCursorPos(bx, by))
+            // The speed menu appears on hover; no mouse button click is sent.
+            Native.SetCursorPos(origin.X + button.X, origin.Y + button.Y);
+            bool invoked = false;
+            for (int attempt = 0; attempt < 5 && !invoked; attempt++)
             {
-                throw new RemoteActionException("无法把鼠标移到倍速按钮");
+                Thread.Sleep(250);
+                invoked = DouyinUiaUi.TryInvokeSpeedOption(target.Handle, speed);
             }
-            // The speed control opens a hover-based popup. Keep the pointer on the
-            // control (do NOT restore it yet) until the option is clicked, otherwise
-            // the popup closes again and UIA cannot find any xgplayer-playratio-item.
-            Thread.Sleep(250);
-            Native.SendMouseClick(bx, by);
-            Thread.Sleep(_settings.ActionDelayMs);
-
-            bool found = false;
-            Point option = Point.Empty;
-            for (int attempt = 0; attempt < 4 && !found; attempt++)
+            if (!invoked)
             {
-                Thread.Sleep(attempt == 0 ? 250 : 200);
-                found = DouyinUiaUi.TryLocateSpeedOption(target.Handle, speed, out option);
-            }
-            if (!found)
-            {
-                if (DouyinUiaUi.TryLocateSpeedButton(target.Handle, out Point close))
-                {
-                    Native.SetCursorPos(origin.X + close.X, origin.Y + close.Y);
-                    Thread.Sleep(60);
-                    Native.SendMouseClick(origin.X + close.X, origin.Y + close.Y);
-                }
                 throw new RemoteActionException(
                     $"没有在倍速菜单里找到 {Protocol.FormatSpeed(speed)}，请重试");
             }
-
-            int ox = origin.X + option.X;
-            int oy = origin.Y + option.Y;
-            Native.SetCursorPos(ox, oy);
-            Thread.Sleep(80);
-            Native.SendMouseClick(ox, oy);
             Thread.Sleep(_settings.ActionDelayMs);
-            AppLog.Write($"已将抖音倍速设为 {Protocol.FormatSpeed(speed)}（UIA 选项 client=({option.X},{option.Y})）");
+            AppLog.Write($"已将抖音倍速设为 {Protocol.FormatSpeed(speed)}（UIA InvokePattern）");
         }
         finally
         {
@@ -452,6 +428,14 @@ public sealed class DouyinController
     private void ClickNavigation(TargetWindow target, string action)
     {
         Point located;
+        // Sidebar Hyperlinks expose InvokePattern: trigger the control's own action
+        // without coordinates or mouse input. This also works in window fullscreen.
+        if (action != "MESSAGES" && DouyinUiaUi.TryInvokeNavigation(target.Handle, action))
+        {
+            AppLog.Write($"UIA InvokePattern 导航 {action}");
+            Thread.Sleep(_settings.ActionDelayMs);
+            return;
+        }
         double scale = GetScale(target.Handle);
         // Chromium keeps hidden sidebar links in the UIA tree during window-fullscreen.
         // The danmaku input's horizontal position changes with player modes, so the
@@ -492,6 +476,12 @@ public sealed class DouyinController
 
     private void ClickReaction(TargetWindow target, string action, string label)
     {
+        if (DouyinUiaUi.TryInvokeReaction(target.Handle, action))
+        {
+            AppLog.Write($"UIA InvokePattern 右侧「{label}」按钮");
+            Thread.Sleep(_settings.ActionDelayMs);
+            return;
+        }
         if (!DouyinUiaUi.TryLocateReaction(target.Handle, action, out Point located))
         {
             throw new RemoteActionException(
@@ -504,6 +494,12 @@ public sealed class DouyinController
 
     private void ClickDanmakuToggle(TargetWindow target)
     {
+        if (DouyinUiaUi.TryInvokeDanmakuToggle(target.Handle))
+        {
+            AppLog.Write("UIA InvokePattern 弹幕开关");
+            Thread.Sleep(_settings.ActionDelayMs);
+            return;
+        }
         if (!DouyinUiaUi.TryLocateDanmakuToggle(target.Handle, out Point located))
         {
             throw new RemoteActionException("UIA 未找到底部弹幕开关，请确认抖音正在显示视频");
@@ -515,6 +511,12 @@ public sealed class DouyinController
 
     private void ClickPlayPause(TargetWindow target)
     {
+        if (DouyinUiaUi.TryInvokePlayPause(target.Handle))
+        {
+            AppLog.Write("UIA InvokePattern 播放/暂停");
+            Thread.Sleep(_settings.ActionDelayMs);
+            return;
+        }
         if (!DouyinUiaUi.TryLocatePlayPause(target.Handle, out Point located))
         {
             throw new RemoteActionException("UIA 未找到播放/暂停按钮，请确认抖音正在显示视频");
@@ -559,8 +561,13 @@ public sealed class DouyinController
 
     private void ClickWindowFullscreen(TargetWindow target)
     {
-        // The toolbar shifts left when the messages panel is open. Locate the
-        // xgplayer "window fullscreen" control by UIA instead of using a fixed offset.
+        if (DouyinUiaUi.TryInvokeWindowFullscreen(target.Handle))
+        {
+            AppLog.Write("UIA InvokePattern 窗口全屏");
+            Thread.Sleep(_settings.ActionDelayMs);
+            return;
+        }
+        // Fallback to mouse only if the control has no usable InvokePattern.
         if (!DouyinUiaUi.TryLocateWindowFullscreen(target.Handle, out Point located))
         {
             throw new RemoteActionException("UIA 未找到窗口全屏按钮，请确认抖音视频工具栏正在显示");
