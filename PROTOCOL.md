@@ -1,4 +1,4 @@
-# 抖控蓝牙协议 v1（应用 2.0.1）
+# 抖控蓝牙协议 v1（应用 2.0.2）
 
 本文档描述 **Android 手机端（RFCOMM / SPP 服务端）** 与 **Windows 电脑端（RFCOMM / SPP 客户端）** 的连接方式、应用层协议（1.5 扩展含全局鼠标），以及 1.8.0 起的 UIA 控件定位机制。
 
@@ -95,6 +95,8 @@
 > **2.0.0 后台控件动作：** 对提供 `InvokePattern` 的控件直接调用 `Invoke()`，不发送鼠标点击：六个快捷导航中的精选/推荐/关注/朋友/我的（不依赖侧栏可见性）、点赞/评论/收藏、弹幕开关、播放/暂停、窗口全屏、倍速选项。窗口全屏或窗口部分移出屏幕时这些有 InvokePattern 的控件仍可后台触发。「消息」只有 ScrollItemPattern，没有 InvokePattern，仍保留 UIA 定位后鼠标点击；倍速菜单是 hover 弹出，仍需移动指针悬停在倍速控件上，但选中倍率通过 InvokePattern 完成。
 
 > **2.0.1 修正：** 「窗口全屏」控件虽暴露 InvokePattern，但调用后播放器无变化，已改回 UIA 定位实时位置 + 鼠标点击。消息打开后再次按「消息」时，查找消息面板可见的 `closeImPage` 关闭按钮并直接 InvokePattern；消息入口本身没有 InvokePattern，打开仍用 UIA 定位点击。
+
+> **2.0.2 移动窗口修正：** 用 `GetWindowRect` 与 `Screen.FromHandle(...).WorkingArea` 检查窗口是否部分超出当前显示器；执行 `MESSAGES`（打开时）、`WINDOW_FULLSCREEN`、`SET_SPEED` 前，如有必要用 `SetWindowPos` 把窗口移回可见工作区；窗口大于工作区则先最大化。避免 UIA 屏幕坐标超出屏幕后被 `SetCursorPos` 夹到任务栏。`MESSAGES` 入口不再经过侧栏可见性判断。
 
 `SET_SPEED` 是唯一带参数的命令，参数与命令名用空格分隔，例如 `SET_SPEED 1.5`；非法值（如 2.5、缺少参数）会被电脑端判为未知/无效指令。
 

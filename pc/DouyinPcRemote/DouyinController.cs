@@ -389,6 +389,7 @@ public sealed class DouyinController
         {
             throw new RemoteActionException("倍速参数无效");
         }
+        EnsureWindowOnScreen(target.Handle);
         if (!DouyinUiaUi.TryLocateSpeedButton(target.Handle, out Point button))
         {
             throw new RemoteActionException("UIA 未找到倍速按钮，请确认抖音正在显示视频");
@@ -432,6 +433,17 @@ public sealed class DouyinController
         {
             AppLog.Write("UIA InvokePattern 关闭消息面板");
             Thread.Sleep(_settings.ActionDelayMs);
+            return;
+        }
+        if (action == "MESSAGES")
+        {
+            // The message entry is in the top bar, not the sidebar. Do not require
+            // sidebar visibility here (narrow or moved windows may hide the sidebar).
+            EnsureWindowOnScreen(target.Handle);
+            if (!DouyinUiaUi.TryLocateNavigation(target.Handle, action, out located))
+                throw new RemoteActionException("UIA 未找到消息按钮，请确认抖音窗口可见");
+            AppLog.Write($"UIA 定位 MESSAGES：client=({located.X},{located.Y})");
+            ClickClientAt(target, located.X, located.Y);
             return;
         }
         // Sidebar Hyperlinks expose InvokePattern: trigger the control's own action
@@ -569,12 +581,45 @@ public sealed class DouyinController
     {
         // The xgplayer group exposes InvokePattern but invoking it is a no-op in
         // current Douyin; only a real mouse click changes the player layout.
+        EnsureWindowOnScreen(target.Handle);
         if (!DouyinUiaUi.TryLocateWindowFullscreen(target.Handle, out Point located))
         {
             throw new RemoteActionException("UIA 未找到窗口全屏按钮，请确认抖音视频工具栏正在显示");
         }
         AppLog.Write($"UIA 定位窗口全屏按钮：client=({located.X},{located.Y})");
         ClickClientAt(target, located.X, located.Y);
+    }
+
+    private void EnsureWindowOnScreen(IntPtr hwnd)
+    {
+        try
+        {
+            if (Native.IsIconic(hwnd) || Native.IsZoomed(hwnd)) return;
+            if (!Native.GetWindowRect(hwnd, out Native.RECT wr)) return;
+            Rectangle wa = System.Windows.Forms.Screen.FromHandle(hwnd).WorkingArea;
+            int w = wr.Right - wr.Left;
+            int h = wr.Bottom - wr.Top;
+            if (w <= 0 || h <= 0) return;
+            if (w > wa.Width || h > wa.Height)
+            {
+                Native.ShowWindow(hwnd, Native.SW_MAXIMIZE);
+                Thread.Sleep(260);
+                AppLog.Write("窗口比显示器工作区更大，已最大化以恢复可见操作区域");
+                return;
+            }
+            int x = wr.Left, y = wr.Top;
+            if (x < wa.Left || x + w > wa.Right) x = Math.Max(wa.Left, Math.Min(x, wa.Right - w));
+            if (y < wa.Top || y + h > wa.Bottom) y = Math.Max(wa.Top, Math.Min(y, wa.Bottom - h));
+            if (x == wr.Left && y == wr.Top) return;
+            Native.SetWindowPos(hwnd, IntPtr.Zero, x, y, 0, 0,
+                Native.SWP_NOSIZE | Native.SWP_NOZORDER | Native.SWP_NOACTIVATE);
+            Thread.Sleep(240);
+            AppLog.Write($"窗口部分超出屏幕，已从 ({wr.Left},{wr.Top}) 移回可见区域 ({x},{y})");
+        }
+        catch (Exception ex)
+        {
+            AppLog.Write("调整窗口可见位置失败：" + ex.Message);
+        }
     }
 
     private void SendWheel(TargetWindow target, int delta)
@@ -751,6 +796,9 @@ internal static class Native
     internal const int SW_MAXIMIZE = 3;
     internal const int SW_RESTORE = 9;
     internal const int WM_CLOSE = 0x0010;
+    internal const uint SWP_NOSIZE = 0x0001;
+    internal const uint SWP_NOZORDER = 0x0004;
+    internal const uint SWP_NOACTIVATE = 0x0010;
 
     internal delegate bool EnumWindowsProc(IntPtr hwnd, IntPtr lParam);
 
@@ -843,6 +891,15 @@ internal static class Native
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static extern bool GetWindowRect(IntPtr hwnd, out RECT rect);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool IsZoomed(IntPtr hwnd);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool SetWindowPos(IntPtr hwnd, IntPtr insertAfter,
+        int x, int y, int width, int height, uint flags);
 
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]

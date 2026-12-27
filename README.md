@@ -4,20 +4,20 @@
 
 「抖控」由 Android 手机 App 和 Windows 电脑端助手组成。手机是标准蓝牙 SPP 服务端，电脑端主动连接；无需 Wi-Fi、账号或云端。
 
-**当前版本 2.0.1**：抖音界面按钮优先使用 Windows UI Automation 的 **InvokePattern 后台控件动作**：精选/推荐/关注/朋友/我的、点赞/评论/收藏、弹幕、播放/暂停、倍速选项直接调用控件自身动作。2.0.1 修复「消息」再次点击无法关闭：检测到消息页内 `closeImPage` 关闭按钮时直接 InvokePattern；窗口全屏改回“UIA 实时定位 + 鼠标点击”，因为 xgplayer 的窗口全屏控件虽然暴露 InvokePattern，但调用它没有实际效果。音量通过 Core Audio 调整并显示百分比。
+**当前版本 2.0.2**：抖音界面按钮优先使用 Windows UI Automation 的 **InvokePattern 后台控件动作**：精选/推荐/关注/朋友/我的、点赞/评论/收藏、弹幕、播放/暂停、倍速选项直接调用控件自身动作。2.0.2 修复移动窗口后的坐标失效：窗口部分拖出屏幕时，点击「消息 / 窗口全屏 / 倍速」前会先把窗口移回当前显示器可见工作区；「消息」入口不再依赖侧栏是否可见，因此窄窗口或侧栏隐藏时也能开关。窗口全屏仍采用 UIA 实时定位 + 鼠标点击，因为它暴露的 InvokePattern 实际无效。音量通过 Core Audio 调整并显示百分比。
 
 ## 下载文件
 
 编译产物不提交到 Git 仓库，请到 [GitHub Releases](https://github.com/LuMingze111/doukong/releases/latest) 下载：
 
-- 手机：`DouyinRemote-2.0.1.apk`（versionCode 20）
+- 手机：`DouyinRemote-2.0.2.apk`（versionCode 21）
 - 电脑：`DouyinPcRemote.exe`（约 73 MB，自包含 .NET 8，无需另装运行时）
-- 完整包：`DouyinBtRemote-2.0.1.zip`
+- 完整包：`DouyinBtRemote-2.0.2.zip`
 
 ## 安装与连接
 
 1. 关闭旧电脑端，运行新的 `DouyinPcRemote.exe`。**旧的「查找并连接手机」记录会保留**。
-2. 手机安装 `DouyinRemote-2.0.1.apk`（versionCode 20）。公开仓库版使用中性包名 `com.douyinremote.app`；如果手机曾装过其他包名的版本，请先卸载旧版再安装。
+2. 手机安装 `DouyinRemote-2.0.2.apk`（versionCode 21）。公开仓库版使用中性包名 `com.douyinremote.app`；如果手机曾装过其他包名的版本，请先卸载旧版再安装。
 3. 手机点「开启等待连接」，电脑点「查找并连接手机」。
 4. 手机顶部「抖音遥控」页面与 1.4 用法相同；点 **「电脑触控板」** 切到鼠标控制页面。
 
@@ -178,6 +178,11 @@
 - 修复「消息」页面无法关闭：打开后再次点「消息」，UIA 找可见的 `closeImPage` 关闭按钮并直接 `InvokePattern`，无需鼠标。
 - 修复「窗口全屏」无反应：`xgplayer-page-full-screen` 虽暴露 InvokePattern，但调用后抖音无动作；改回“UIA 定位当前按钮位置 + 鼠标点击”，继续兼容消息面板造成的工具栏位移。
 - 版本号：Android versionCode 20 / versionName 2.0.1；PC ProductVersion 2.0.1。
+
+### 2.0.2
+- 修复移动窗口后点击位置失效：窗口部分超出当前显示器工作区时，UIA 算出的屏幕坐标会超出屏幕，鼠标被系统夹到屏幕边界，命中任务栏或视频。现在执行消息、窗口全屏、倍速前先检查窗口矩形，将窗口移回工作区；窗口比工作区大时最大化。
+- 修复窄窗口 / 侧栏隐藏时「消息」入口不可用：消息按钮位于顶部，不再先要求侧栏可见；打开后再按消息直接调用 `closeImPage` 的 InvokePattern 关闭。
+- 版本号：Android versionCode 21 / versionName 2.0.2；PC ProductVersion 2.0.2。
 
 ### 1.4.0
 - 倍速、音量、窗口控制、启动抖音、OCR 修复、按钮顺序和图标修订。
