@@ -454,17 +454,20 @@ public sealed class DouyinController
         Point located;
         double scale = GetScale(target.Handle);
         // Chromium keeps hidden sidebar links in the UIA tree during window-fullscreen.
-        // Its danmaku input shifts left when the sidebar is hidden. Use that layout
-        // marker from UIA, with OCR only as a fallback for pages without an input bar.
-        if (!DouyinUiaUi.TryIsSidebarVisible(target.Handle, scale, out bool sidebarVisible))
-            sidebarVisible = DouyinOcrLocator.TryLocate(target.Handle, "RECOMMEND", scale, out _);
+        // The danmaku input's horizontal position changes with player modes, so the
+        // layout marker alone can misclassify a normal window. OCR confirmation of a
+        // sidebar label is equally valid: sidebar is visible if either signal says so.
+        bool sidebarVisible =
+            (DouyinUiaUi.TryIsSidebarVisible(target.Handle, scale, out bool markerVisible) && markerVisible)
+            || DouyinOcrLocator.TryLocate(target.Handle, "RECOMMEND", scale, out _);
         for (int attempt = 0; attempt < 2 && !sidebarVisible; attempt++)
         {
             AppLog.Write($"UIA 快捷导航 {action}：左侧栏不可见，发送 Esc 退出窗口全屏后重试");
             TapKey(0x1B);
             Thread.Sleep(500);
-            if (!DouyinUiaUi.TryIsSidebarVisible(target.Handle, scale, out sidebarVisible))
-                sidebarVisible = DouyinOcrLocator.TryLocate(target.Handle, "RECOMMEND", scale, out _);
+            sidebarVisible =
+                (DouyinUiaUi.TryIsSidebarVisible(target.Handle, scale, out markerVisible) && markerVisible)
+                || DouyinOcrLocator.TryLocate(target.Handle, "RECOMMEND", scale, out _);
         }
         if (!sidebarVisible)
         {
